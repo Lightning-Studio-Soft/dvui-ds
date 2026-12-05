@@ -69,4 +69,5 @@ ds.init(.{
 
 ## License
 
-MIT
+MIT, Copyright (c) 2026 Lightning Studio LLC: see [LICENSE](LICENSE). The Lucide icons in
+`src/icons/lucide` are under their own ISC licence (`src/icons/lucide/LICENSE`).

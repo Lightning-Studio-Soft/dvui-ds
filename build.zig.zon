@@ -6,20 +6,21 @@
 
     .dependencies = .{
         .dvui = .{
-            .url = "git+https://github.com/Lightning-Studio-Soft/dvui.git#c737572dfe9c373895c443e7a195d5d35af0e8bb",
-            .hash = "dvui-0.5.0-dev-AQFJmc4uDwEQKgHkc9vw6B0XYhHq6mkWFJMZXIooS_Ks",
+            .url = "git+https://github.com/Lightning-Studio-Soft/dvui.git#2f5f5a6e205b2acdbb2b6d64813e13001853cb85",
+            .hash = "dvui-0.5.0-dev-AQFJma5RDwH1gIqivmNBCaeEcGN_62QAzynH-2Y66WYU",
         },
         .sdl3 = .{
             .url = "git+https://github.com/Lightning-Studio-Soft/zig-sdl3.git#45d398c76c0f05aa2ae035eff18a4d59b5cf2f35",
             .hash = "sdl3-0.2.0-NmT1Q8qdJwDwjV27pR055vQ8RIrmHzrkfh0hZZ3ulZ4x",
         },
         .zwgpu = .{
-            .url = "git+https://github.com/Lightning-Studio-Soft/zwgpu.git#7407262d76b7bb7397838e22714b6ead98048d27",
-            .hash = "zwgpu-0.2.0-eHtNME5KAAC0iWuINhgD_GANwFGSw5kz3UFTVyeZU1OP",
+            .url = "git+https://github.com/Lightning-Studio-Soft/zwgpu.git#c64162458ca34efb4e76c93cc15e379dc6ae196d",
+            .hash = "zwgpu-0.2.0-eHtNMJZOAAD6vV0REG5L9AqCq0HYURmHZKJaa_0uTNgV",
         },
     },
 
     .paths = .{
+        "LICENSE",
         "build.zig",
         "build.zig.zon",
         "src",
