@@ -80,6 +80,7 @@ pub const reasoning_width: f32 = 140;
 pub const root_tag = "agent-picker";
 pub const search_tag = "agent-picker.search";
 pub const more_tag = "agent-picker.more";
+pub const note_tag = "agent-picker.note";
 pub const provider_tags = tagTable("agent-picker.provider.", max_providers);
 pub const model_tags = tagTable("agent-picker.model.", max_models);
 pub const effort_tags = tagTable("agent-picker.effort.", max_efforts);
@@ -331,14 +332,25 @@ pub const AgentPicker = struct {
         defer footer.deinit();
         hairline(.horizontal);
 
-        var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, bareOpts(.horizontal));
-        defer row.deinit();
+        // The note sits right of the modes; on a line of its own under them
+        // when the row has no room for both, so it is never cut short.
+        const note_font = ds.font(theme.font_size_xs);
+        const note_width = if (self.footer_note.len > 0) note_font.textSize(self.footer_note).w else 0;
+        const beside = self.modes_val.len == 0 or self.footer_note.len == 0 or
+            modesWidth(self.modes_val) + theme.space_sm + note_width <= footer.data().contentRect().w;
+        const note_opts = labelOpts(note_font, theme.text_muted).override(.{ .tag = note_tag });
+
         var picked: ?usize = null;
-        if (self.modes_val.len > 0) picked = drawModes(self.modes_val);
-        _ = dvui.spacer(@src(), .{ .expand = .horizontal });
-        if (self.footer_note.len > 0) {
-            dvui.labelNoFmt(@src(), self.footer_note, .{}, labelOpts(ds.font(theme.font_size_xs), theme.text_muted));
+        {
+            var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, bareOpts(.horizontal));
+            defer row.deinit();
+            if (self.modes_val.len > 0) picked = drawModes(self.modes_val);
+            if (beside and self.footer_note.len > 0) {
+                _ = dvui.spacer(@src(), .{ .expand = .horizontal });
+                dvui.labelNoFmt(@src(), self.footer_note, .{}, note_opts);
+            }
         }
+        if (!beside) dvui.labelNoFmt(@src(), self.footer_note, .{}, note_opts.override(.{ .gravity_y = 0 }));
         return picked;
     }
 
@@ -610,6 +622,18 @@ fn drawProvider(provider: AgentPicker.Provider, index: usize, selected: bool) bo
     const inner = if (provider.icon != null) theme.chrome_control_height * theme.icon_button_ratio else theme.line_height_sm;
     const square = pixels.squareMetrics(theme.chrome_control_height, inner, scale);
 
+    // A box the button's size holds the tooltip, as the composer's attach
+    // button does: the bubble is the whole button's sibling, flush under it,
+    // not the inset glyph's.
+    var holder = dvui.box(@src(), .{}, .{ .id_extra = index, .margin = dvui.Rect.all(0), .padding = dvui.Rect.all(0) });
+    defer holder.deinit();
+    const clicked = drawProviderButton(provider, index, selected, square);
+    ds.tooltip(@src(), holder.data().rectScale().r).text(provider.name).draw();
+    return clicked;
+}
+
+fn drawProviderButton(provider: AgentPicker.Provider, index: usize, selected: bool, square: ds.Square) bool {
+    const theme = tokens.current;
     var button: dvui.ButtonWidget = undefined;
     button.init(@src(), .{ .draw_focus = false }, .{
         .id_extra = index,
@@ -644,8 +668,6 @@ fn drawProvider(provider: AgentPicker.Provider, index: usize, selected: bool) bo
         };
         bar.fill(dvui.CornerRect.Physical.round(bar.w / 2), .{ .color = .{ .color = theme.accent }, .fade = 1.0 });
     }
-
-    ds.tooltip(@src(), button.data().borderRectScale().r).text(provider.name).draw();
     return button.clicked();
 }
 
@@ -739,6 +761,24 @@ fn drawEffortRow(effort: AgentPicker.Effort, index: usize) bool {
     return button.clicked();
 }
 
+/// A mode segment's padding each side, logical px: `space_sm` inside its pill,
+/// which sits `space_3xs` inside the segment.
+fn segmentSide(scale: f32) f32 {
+    const theme = tokens.current;
+    return ds.snapPx(theme.space_sm + ds.snapPx(theme.space_3xs, scale), scale);
+}
+
+/// The segmented control's width, logical px: each label with its padding,
+/// and the track's border.
+fn modesWidth(list: []const AgentPicker.Mode) f32 {
+    const theme = tokens.current;
+    const scale = ds.pixelScale();
+    const font = ds.fontMedium(theme.font_size_sm);
+    var total: f32 = 2 * ds.borderPx(theme.border_width, scale);
+    for (list) |mode| total += font.textSize(mode.label).w + 2 * segmentSide(scale);
+    return total;
+}
+
 /// The segmented control: a `surface_1` track one control tall, a segment per
 /// mode filling it edge to edge (so each is a full hit target), its pill drawn
 /// `space_3xs` inside, which leaves `2 * space_3xs` between two pills.
@@ -770,7 +810,7 @@ fn drawModes(list: []const AgentPicker.Mode) ?usize {
             .tag = if (index < max_modes) mode_tags[index] else null,
             .corners = dvui.CornerRect.round(theme.radius_sm),
             .margin = dvui.Rect.all(0),
-            .padding = ds.paddingXY(theme.space_sm + inner, 0),
+            .padding = ds.paddingXY(segmentSide(scale), 0),
             .min_size_content = .{ .h = segment_height },
             .max_size_content = .height(segment_height),
         });

@@ -588,31 +588,76 @@ test "a popover's card and its content are snapped" {
     try expectClean(.{ .w = 420, .h = 200 }, "popover.zig", Local.frame);
 }
 
+/// The agent picker as a host draws it, shared by the plain and the hovered
+/// lint tests.
+const PickerFixture = struct {
+    const Picker = ds.chat.AgentPicker;
+    const providers = [_]Picker.Provider{ .{ .name = "Claude Code", .icon = ds.Source.namedIcon("sparkles", ds.icons.sparkles) }, .{ .name = "Codex CLI" } };
+    const models = [_]Picker.Model{ .{ .label = "gpt-5.5", .detail = "Frontier model", .checked = true }, .{ .label = "o4-mini" }, .{ .label = "gpt-4.1", .hidden = true } };
+    const efforts = [_]Picker.Effort{ .{ .label = "Low" }, .{ .label = "High", .checked = true } };
+    const modes = [_]Picker.Mode{ .{ .label = "Ask first", .checked = true }, .{ .label = "Skip prompts", .danger = true } };
+    var search: [64]u8 = @splat(0);
+    var show_more = false;
+    fn frame() !dvui.App.Result {
+        var background = page(@src());
+        defer background.deinit();
+        _ = ds.chat.agentPicker(@src())
+            .anchor(.{ .x = 8, .y = 8, .w = 80, .h = 28 })
+            .providers(&providers, 0)
+            .title("Codex CLI")
+            .subtitle("0.160.0 · bundled list")
+            .notice("Applies from the next turn.")
+            .search(&search)
+            .models(&models, &show_more)
+            .efforts(&efforts, "gpt-5.5")
+            .modes(&modes, "Edits stay here")
+            .draw();
+        return .ok;
+    }
+};
+
 test "the agent picker's rows, rail, search and footer are on the grid and snapped" {
-    const Local = struct {
-        const Picker = ds.chat.AgentPicker;
-        const providers = [_]Picker.Provider{ .{ .name = "Claude Code", .icon = ds.Source.namedIcon("sparkles", ds.icons.sparkles) }, .{ .name = "Codex CLI" } };
-        const models = [_]Picker.Model{ .{ .label = "gpt-5.5", .detail = "Frontier model", .checked = true }, .{ .label = "o4-mini" }, .{ .label = "gpt-4.1", .hidden = true } };
-        const efforts = [_]Picker.Effort{ .{ .label = "Low" }, .{ .label = "High", .checked = true } };
-        const modes = [_]Picker.Mode{ .{ .label = "Ask first", .checked = true }, .{ .label = "Skip prompts", .danger = true } };
-        var search: [64]u8 = @splat(0);
-        var show_more = false;
-        fn frame() !dvui.App.Result {
-            var background = page(@src());
-            defer background.deinit();
-            _ = ds.chat.agentPicker(@src())
-                .anchor(.{ .x = 8, .y = 8, .w = 80, .h = 28 })
-                .providers(&providers, 0)
-                .title("Codex CLI")
-                .subtitle("0.160.0 · bundled list")
-                .notice("Applies from the next turn.")
-                .search(&search)
-                .models(&models, &show_more)
-                .efforts(&efforts, "gpt-5.5")
-                .modes(&modes, "Edits stay here")
-                .draw();
-            return .ok;
+    try expectClean(.{ .w = 600, .h = 440 }, "agent_picker.zig", PickerFixture.frame);
+}
+
+/// `lintAt` with the pointer resting on the widget tagged `hover` until its
+/// tooltip shows, which it checks: a tooltip is drawn among its trigger's
+/// children, so where it lands is linted with them.
+fn lintHoveredAt(scale: f32, logical: dvui.Size, source_file: []const u8, frame: dvui.App.frameFunction, hover: []const u8) !lint.Counts {
+    ds.init(ds.tokens.current);
+    var t = try dvui.testing.init(.{
+        .window_size = .{ .w = logical.w * scale / 2, .h = logical.h * scale / 2 },
+        .window_init_opts = .{ .theme = ds.tokens.dvuiTheme() },
+    });
+    defer t.deinit();
+    t.window.content_scale = scale / 2;
+    _ = try dvui.testing.step(frame);
+    try dvui.testing.settle(frame);
+    try dvui.testing.moveTo(hover);
+    try dvui.testing.settle(frame);
+
+    dvui.debug.captureFrame();
+    _ = try dvui.testing.step(frame);
+    _ = try dvui.testing.step(frame);
+    defer dvui.debug.clearCaptures(std.testing.allocator);
+
+    const nodes = try lint.snapshot(std.testing.allocator, scale);
+    defer std.testing.allocator.free(nodes);
+    var tooltips: usize = 0;
+    for (nodes) |node| {
+        if (std.mem.indexOf(u8, node.name, "ooltip") != null) tooltips += 1;
+    }
+    if (tooltips == 0) return error.NoTooltipShown;
+    return lint.run(std.testing.allocator, scale, source_file, true);
+}
+
+test "the agent picker lints clean with the pointer on a rail button or a model row, tooltip shown" {
+    const hovered = [_][]const u8{ ds.chat.agentPickerProviderTags[0], ds.chat.agentPickerProviderTags[1], ds.chat.agentPickerModelTags[0] };
+    for (hovered) |tag| {
+        for ([_]f32{ 1.0, 1.25, 1.5, 1.75, 2.0 }) |scale| {
+            const counts = try lintHoveredAt(scale, .{ .w = 600, .h = 440 }, "agent_picker.zig", PickerFixture.frame, tag);
+            if (counts.total() != 0) std.debug.print("hovering {s} at scale {d}: {d} findings\n", .{ tag, scale, counts.total() });
+            try std.testing.expectEqual(@as(usize, 0), counts.total());
         }
-    };
-    try expectClean(.{ .w = 600, .h = 440 }, "agent_picker.zig", Local.frame);
+    }
 }

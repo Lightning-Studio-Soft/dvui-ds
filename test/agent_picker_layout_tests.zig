@@ -40,6 +40,7 @@ const window_logical: dvui.Size = .{ .w = 640, .h = 560 };
 
 var open_flag = true;
 var max_height: f32 = ds.chat.agentPickerDefaultMaxHeight;
+var picker_width: f32 = ds.chat.agentPickerDefaultWidth;
 var search: [64]u8 = @splat(0);
 var show_more = false;
 var last_action: Picker.Action = .none;
@@ -48,6 +49,7 @@ var action_count: usize = 0;
 fn reset() void {
     open_flag = true;
     max_height = ds.chat.agentPickerDefaultMaxHeight;
+    picker_width = ds.chat.agentPickerDefaultWidth;
     search = @splat(0);
     show_more = false;
     last_action = .none;
@@ -71,6 +73,7 @@ fn frame() !dvui.App.Result {
     const action = ds.chat.agentPicker(@src())
         .anchor(anchor)
         .maxHeight(max_height)
+        .width(picker_width)
         .providers(&providers, 1)
         .title("Codex CLI")
         .subtitle("0.160.0 · bundled list")
@@ -325,5 +328,31 @@ test "a check mark ends its row; the search glyph starts the field, before the e
         try std.testing.expectApproxEqAbs(row.x + row.w - theme.space_sm * scale, mark.x + mark.w, 0.5 + scale);
         try std.testing.expect(search_glyph.x + search_glyph.w <= entry.x + 0.5);
         try std.testing.expect(search_glyph.x - row.x <= theme.space_sm * scale + 0.5);
+    }
+}
+
+test "the footer note sits right of the modes, and under them, whole, when the row has no room" {
+    const theme = ds.tokens.current;
+    const note_text = "Edits stay in this project";
+    for (scales) |scale| {
+        for ([_]f32{ ds.chat.agentPickerDefaultWidth, 300 }) |width| {
+            var t = try open(scale);
+            defer t.deinit();
+            picker_width = width;
+            try dvui.testing.settle(frame);
+
+            const note = (try dvui.testing.tagGet("agent-picker.note")).rect;
+            const mode = (try dvui.testing.tagGet(ds.chat.agentPickerModeTags[0])).rect;
+            const card = (try dvui.testing.tagGet("agent-picker")).rect;
+            const wanted = ds.font(theme.font_size_xs).textSize(note_text).w;
+            try std.testing.expect(note.w / scale + 0.5 >= wanted);
+            try std.testing.expect(note.x + note.w <= card.x + card.w + 0.5);
+            const note_middle = note.y + note.h / 2;
+            if (width == ds.chat.agentPickerDefaultWidth) {
+                try std.testing.expect(note_middle > mode.y and note_middle < mode.y + mode.h);
+            } else {
+                try std.testing.expect(note.y >= mode.y + mode.h);
+            }
+        }
     }
 }
