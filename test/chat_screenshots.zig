@@ -240,3 +240,73 @@ test "composer states at scale 1.0" {
 test "composer states at scale 1.75" {
     try shots.captureDriven("composer_states_175x.png", 470, 700, 1.75, composer_demo.frame, focusLastComposer);
 }
+
+/// The agent picker as a host draws it: three providers (one not installed),
+/// six models with details (two behind Show more), five efforts and the two
+/// permission modes, hung from a model pill.
+const PickerShot = struct {
+    const Picker = ds.chat.AgentPicker;
+    const providers = [_]Picker.Provider{
+        .{ .name = "Claude Code", .icon = ds.Source.namedIcon("sparkles", ds.icons.sparkles) },
+        .{ .name = "Codex CLI", .icon = ds.Source.namedIcon("terminal", ds.icons.terminal) },
+        .{ .name = "Gemini CLI", .icon = ds.Source.namedIcon("bot", ds.icons.bot), .installed = false },
+    };
+    const models = [_]Picker.Model{
+        .{ .label = "gpt-5.5", .detail = "Frontier model for complex coding work", .checked = true },
+        .{ .label = "gpt-5.5-mini", .detail = "Faster and cheaper for everyday edits" },
+        .{ .label = "gpt-5.5-codex", .detail = "Tuned for long agentic runs in a repository" },
+        .{ .label = "o4-mini", .detail = "Small reasoning model" },
+        .{ .label = "gpt-4.1", .detail = "Older, very wide context", .hidden = true },
+        .{ .label = "codex-mini-latest", .hidden = true },
+    };
+    const efforts = [_]Picker.Effort{
+        .{ .label = "Minimal" }, .{ .label = "Low" }, .{ .label = "Medium", .checked = true }, .{ .label = "High" }, .{ .label = "Extra high" },
+    };
+    const modes = [_]Picker.Mode{ .{ .label = "Ask first" }, .{ .label = "Skip prompts", .checked = true, .danger = true } };
+    var search: [64]u8 = @splat(0);
+    var show_more = false;
+
+    fn frame() !dvui.App.Result {
+        const theme = ds.tokens.current;
+        var bg = shots.background(@src());
+        defer bg.deinit();
+        var col = ds.column(@src()).padding(theme.space_lg).draw();
+        defer col.deinit();
+        var holder = dvui.box(@src(), .{}, .{ .margin = dvui.Rect.all(0), .padding = dvui.Rect.all(0) });
+        const anchor: dvui.Rect.Natural = .cast(dvui.windowRectScale().rectFromPhysical(holder.data().rectScale().r));
+        _ = ds.button(@src(), "gpt-5.5 · medium").variant(.ghost).size(.sm).icon("chevron-down", ds.icons.chevron_down).textColor(theme.text_muted).draw();
+        holder.deinit();
+        _ = ds.chat.agentPicker(@src())
+            .anchor(anchor)
+            .providers(&providers, 1)
+            .title("Codex CLI")
+            .subtitle("0.160.0 · bundled list")
+            .notice("Models come from the list bundled with this version. A change applies from the next turn.")
+            .search(&search)
+            .models(&models, &show_more)
+            .efforts(&efforts, "gpt-5.5")
+            .modes(&modes, "Edits stay in this project")
+            .draw();
+        return .ok;
+    }
+
+    fn typeMini() !void {
+        try dvui.testing.writeText("mini");
+    }
+};
+
+test "agent picker at scale 1.75" {
+    PickerShot.search = @splat(0);
+    try shots.captureAt("agent_picker_175x.png", 600, 480, 1.75, PickerShot.frame);
+}
+
+test "agent picker at scale 1.0" {
+    PickerShot.search = @splat(0);
+    try shots.captureAt("agent_picker_1x.png", 600, 480, 1.0, PickerShot.frame);
+}
+
+test "agent picker searching at scale 1.75" {
+    PickerShot.search = @splat(0);
+    defer PickerShot.search = @splat(0);
+    try shots.captureDriven("agent_picker_search_175x.png", 600, 480, 1.75, PickerShot.frame, PickerShot.typeMini);
+}

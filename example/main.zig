@@ -56,6 +56,7 @@ const Page = enum {
     chat,
     chat_cards,
     composer,
+    agent_picker,
 };
 
 var router = ds.Router(Page).init(.buttons);
@@ -152,6 +153,7 @@ fn storybookFrame() bool {
         router.link(@src(), .chat, "Messages");
         router.link(@src(), .chat_cards, "Cards");
         router.link(@src(), .composer, "Composer");
+        router.link(@src(), .agent_picker, "Agent Picker");
     }
 
     // ─── Content Area ────────────────────────────────────────────────────────
@@ -192,6 +194,7 @@ fn storybookFrame() bool {
             .chat => pages.chat.draw(),
             .chat_cards => pages.chat_cards.draw(),
             .composer => pages.composer.draw(),
+            .agent_picker => pages.agent_picker.draw(),
         }
     }
 

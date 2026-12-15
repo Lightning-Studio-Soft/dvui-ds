@@ -253,6 +253,17 @@ pub fn build(b: *std.Build) void {
     const popover_tests = b.addTest(.{ .root_module = popover_mod });
     test_step.dependOn(&b.addRunArtifact(popover_tests).step);
 
+    // `ds.chat.agentPicker` driven by the tags a host's tests press.
+    const agent_picker_mod = b.createModule(.{
+        .root_source_file = b.path("test/agent_picker_layout_tests.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    agent_picker_mod.addImport("dvui", dvui_testing_mod);
+    agent_picker_mod.addImport("dvui_ds", ds_testing_mod);
+    const agent_picker_tests = b.addTest(.{ .root_module = agent_picker_mod });
+    test_step.dependOn(&b.addRunArtifact(agent_picker_tests).step);
+
     // The question card driven from the keyboard: each question's Other, its
     // field, the focus hand-off and the tab order.
     const question_card_mod = b.createModule(.{

@@ -41,3 +41,4 @@ pub const editor_chrome = @import("editor_chrome.zig");
 pub const chat = @import("chat.zig");
 pub const chat_cards = @import("chat_cards.zig");
 pub const composer = @import("composer.zig");
+pub const agent_picker = @import("agent_picker.zig");

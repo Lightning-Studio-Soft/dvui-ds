@@ -32,6 +32,18 @@ pub const ComposerResult = @import("composer.zig").ComposerResult;
 pub const composerSendMetrics = @import("composer.zig").sendMetrics;
 pub const composerSendColors = @import("composer.zig").sendColors;
 
+/// The composer's model menu, on `ds.popover` (`agent_picker.zig`).
+pub const agentPicker = @import("agent_picker.zig").agentPicker;
+pub const AgentPicker = @import("agent_picker.zig").AgentPicker;
+/// The picker's size by default, logical px.
+pub const agentPickerDefaultWidth = @import("agent_picker.zig").default_width;
+pub const agentPickerDefaultMaxHeight = @import("agent_picker.zig").default_max_height;
+/// The picker's row tags, index N at `[N]`, for a host's tests.
+pub const agentPickerProviderTags = @import("agent_picker.zig").provider_tags;
+pub const agentPickerModelTags = @import("agent_picker.zig").model_tags;
+pub const agentPickerEffortTags = @import("agent_picker.zig").effort_tags;
+pub const agentPickerModeTags = @import("agent_picker.zig").mode_tags;
+
 pub const toolCard = @import("tool_card.zig").toolCard;
 pub const ToolCard = @import("tool_card.zig").ToolCard;
 pub const ToolStatus = @import("tool_card.zig").ToolStatus;
@@ -68,6 +80,7 @@ test {
     _ = @import("markdown_tests.zig");
     _ = @import("code_block_tests.zig");
     _ = @import("composer_tests.zig");
+    _ = @import("agent_picker_tests.zig");
     _ = @import("tool_card_tests.zig");
     _ = @import("approval_card_tests.zig");
     _ = @import("question_card_tests.zig");

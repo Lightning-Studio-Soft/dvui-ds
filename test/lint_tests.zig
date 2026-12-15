@@ -587,3 +587,32 @@ test "a popover's card and its content are snapped" {
     };
     try expectClean(.{ .w = 420, .h = 200 }, "popover.zig", Local.frame);
 }
+
+test "the agent picker's rows, rail, search and footer are on the grid and snapped" {
+    const Local = struct {
+        const Picker = ds.chat.AgentPicker;
+        const providers = [_]Picker.Provider{ .{ .name = "Claude Code", .icon = ds.Source.namedIcon("sparkles", ds.icons.sparkles) }, .{ .name = "Codex CLI" } };
+        const models = [_]Picker.Model{ .{ .label = "gpt-5.5", .detail = "Frontier model", .checked = true }, .{ .label = "o4-mini" }, .{ .label = "gpt-4.1", .hidden = true } };
+        const efforts = [_]Picker.Effort{ .{ .label = "Low" }, .{ .label = "High", .checked = true } };
+        const modes = [_]Picker.Mode{ .{ .label = "Ask first", .checked = true }, .{ .label = "Skip prompts", .danger = true } };
+        var search: [64]u8 = @splat(0);
+        var show_more = false;
+        fn frame() !dvui.App.Result {
+            var background = page(@src());
+            defer background.deinit();
+            _ = ds.chat.agentPicker(@src())
+                .anchor(.{ .x = 8, .y = 8, .w = 80, .h = 28 })
+                .providers(&providers, 0)
+                .title("Codex CLI")
+                .subtitle("0.160.0 · bundled list")
+                .notice("Applies from the next turn.")
+                .search(&search)
+                .models(&models, &show_more)
+                .efforts(&efforts, "gpt-5.5")
+                .modes(&modes, "Edits stay here")
+                .draw();
+            return .ok;
+        }
+    };
+    try expectClean(.{ .w = 600, .h = 440 }, "agent_picker.zig", Local.frame);
+}
