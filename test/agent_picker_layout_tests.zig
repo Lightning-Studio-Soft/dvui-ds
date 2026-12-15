@@ -8,7 +8,8 @@
 //! search with no click first, filters on label or detail, and keeps going there
 //! after a row was clicked; Up, Down and Enter pick through the visible rows
 //! (wrapping), Left and Right stay with the search; Esc and a click outside
-//! close; the card is never taller than `maxHeight`, and its rows are whole
+//! close; the card is never taller than `maxHeight`, a list that scrolls keeps
+//! its bar whole, beside the rows and at the list's edge, and its rows are whole
 //! physical pixels tall at 1.0, 1.75 and 2.0.
 const std = @import("std");
 const dvui = @import("dvui");
@@ -35,6 +36,13 @@ const efforts = [_]Picker.Effort{
 };
 const modes = [_]Picker.Mode{ .{ .label = "Ask first", .checked = true }, .{ .label = "Skip prompts", .danger = true } };
 
+/// A bundled list long enough to scroll in the default height.
+const long_models = blk: {
+    var list: [24]Picker.Model = undefined;
+    for (&list, 0..) |*model, index| model.* = .{ .label = std.fmt.comptimePrint("model-{d}", .{index}), .detail = std.fmt.comptimePrint("Detail line for model {d}", .{index}), .checked = index == 0 };
+    break :blk list;
+};
+
 const scales = [_]f32{ 1.0, 1.75, 2.0 };
 const window_logical: dvui.Size = .{ .w = 640, .h = 560 };
 
@@ -43,6 +51,7 @@ var max_height: f32 = ds.chat.agentPickerDefaultMaxHeight;
 var picker_width: f32 = ds.chat.agentPickerDefaultWidth;
 var search: [64]u8 = @splat(0);
 var show_more = false;
+var model_list: []const Picker.Model = &models;
 var last_action: Picker.Action = .none;
 var action_count: usize = 0;
 
@@ -52,6 +61,7 @@ fn reset() void {
     picker_width = ds.chat.agentPickerDefaultWidth;
     search = @splat(0);
     show_more = false;
+    model_list = &models;
     last_action = .none;
     action_count = 0;
 }
@@ -79,7 +89,7 @@ fn frame() !dvui.App.Result {
         .subtitle("0.160.0 · bundled list")
         .notice("Models come from the list bundled with this version. A change applies from the next turn.")
         .search(&search)
-        .models(&models, &show_more)
+        .models(model_list, &show_more)
         .efforts(&efforts, "gpt-5.5")
         .modes(&modes, "Edits stay in this project")
         .draw();
@@ -91,9 +101,13 @@ fn frame() !dvui.App.Result {
 }
 
 fn open(scale: f32) !dvui.testing {
+    return openSized(scale, window_logical);
+}
+
+fn openSized(scale: f32, logical: dvui.Size) !dvui.testing {
     reset();
     var t = try dvui.testing.init(.{
-        .window_size = .{ .w = window_logical.w * scale / 2, .h = window_logical.h * scale / 2 },
+        .window_size = .{ .w = logical.w * scale / 2, .h = logical.h * scale / 2 },
         .window_init_opts = .{ .theme = ds.tokens.dvuiTheme() },
     });
     t.window.content_scale = scale / 2;
@@ -376,5 +390,71 @@ test "a narrow picker keeps the Reasoning column whole; the models column gives 
             try std.testing.expect(effort.x + effort.w <= card.x + card.w + 0.5);
             try std.testing.expect(model.x + model.w <= effort.x + 0.5);
         }
+    }
+}
+
+test "a scrolling model list keeps its scrollbar whole, on whole physical pixels at the list's edge, beside the rows, at 1.75" {
+    const scale: f32 = 1.75;
+    // The editor's window, 1140 x 800 physical.
+    const window: dvui.Size = .{ .w = 1140 / scale, .h = 800 / scale };
+    var cut: usize = 0;
+    var off_edge: usize = 0;
+    var covered: usize = 0;
+    var widths: usize = 0;
+    // Half a logical px a step is under one physical px at 1.75, so from a
+    // picker 510 wide to one 580 wide the list takes every whole physical
+    // width. At 515.5 the list is 518 physical px wide, where dvui's overlay
+    // bar (gravity 0.999) started on exactly half a pixel and could round to
+    // one pixel narrower.
+    var width: f32 = ds.chat.agentPickerDefaultWidth - 50;
+    while (width <= ds.chat.agentPickerDefaultWidth + 20) : (width += 0.5) {
+        var t = try openSized(scale, window);
+        defer t.deinit();
+        model_list = &long_models;
+        picker_width = width;
+        widths += 1;
+        try dvui.testing.settle(frame);
+        dvui.debug.captureFrame();
+        try steps(2);
+        defer dvui.debug.clearCaptures(std.testing.allocator);
+        const nodes = try lint.snapshot(std.testing.allocator, scale);
+        defer std.testing.allocator.free(nodes);
+
+        // The bar is the scroll area's one leaf with a measured size; its
+        // parent is the area's box, whose right edge is the list's.
+        var bar: ?lint.Node = null;
+        var list_right: f32 = 0;
+        for (nodes) |node| {
+            if (node.children != 0 or !std.mem.eql(u8, node.src_file, "ScrollAreaWidget.zig")) continue;
+            const wanted = dvui.minSizeGet(@fromBackingInt(@intCast(node.id))) orelse continue;
+            bar = node;
+            const box = nodes[node.parent orelse return error.BarWithoutBox].physical;
+            list_right = box.x + box.w;
+            // What an `elided` finding compares: the width dvui measured
+            // for the bar against the width it was given.
+            if (wanted.w - node.border.w > 0.05) {
+                std.debug.print("width {d}: the bar has {d:.4} of {d:.4} logical px\n", .{ width, node.border.w, wanted.w });
+                cut += 1;
+            }
+        }
+        const found = bar orelse return error.NoScrollbar;
+        const bar_right = found.physical.x + found.physical.w;
+        if (@abs(bar_right - list_right) > 0.01) {
+            if (off_edge == 0) std.debug.print("width {d}: the bar ends at physical {d:.2}, the list at {d:.2}\n", .{ width, bar_right, list_right });
+            off_edge += 1;
+        }
+        for (ds.chat.agentPickerModelTags[0..4]) |tag| {
+            const row = (try dvui.testing.tagGet(tag)).rect;
+            if (row.x + row.w > found.physical.x + 0.01) {
+                if (covered == 0) std.debug.print("width {d}: {s} ends at physical {d:.2}, under the bar from {d:.2}\n", .{ width, tag, row.x + row.w, found.physical.x });
+                covered += 1;
+                break;
+            }
+        }
+        try std.testing.expectEqual(@as(usize, 0), (try lint.run(std.testing.allocator, scale, "agent_picker.zig", true)).total());
+    }
+    if (cut + off_edge + covered > 0) {
+        std.debug.print("{d} widths: {d} cut the bar short, {d} leave it off the list's edge, {d} put it over the rows\n", .{ widths, cut, off_edge, covered });
+        return error.ScrollbarMisplaced;
     }
 }

@@ -266,6 +266,7 @@ const PickerShot = struct {
     var search: [64]u8 = @splat(0);
     var show_more = false;
     var width: f32 = ds.chat.agentPickerDefaultWidth;
+    var max_height: f32 = ds.chat.agentPickerDefaultMaxHeight;
 
     fn frame() !dvui.App.Result {
         const theme = ds.tokens.current;
@@ -280,6 +281,7 @@ const PickerShot = struct {
         _ = ds.chat.agentPicker(@src())
             .anchor(anchor)
             .width(width)
+            .maxHeight(max_height)
             .providers(&providers, 1)
             .title("Codex CLI")
             .subtitle("0.160.0 · bundled list")
@@ -318,4 +320,15 @@ test "agent picker too narrow for the footer note beside the modes, at scale 1.7
     PickerShot.width = 320;
     defer PickerShot.width = ds.chat.agentPickerDefaultWidth;
     try shots.captureAt("agent_picker_narrow_175x.png", 360, 480, 1.75, PickerShot.frame);
+}
+
+test "agent picker with a model list that scrolls, at scale 1.75" {
+    PickerShot.search = @splat(0);
+    PickerShot.show_more = true;
+    PickerShot.max_height = 330;
+    defer {
+        PickerShot.show_more = false;
+        PickerShot.max_height = ds.chat.agentPickerDefaultMaxHeight;
+    }
+    try shots.captureAt("agent_picker_scrolling_175x.png", 600, 480, 1.75, PickerShot.frame);
 }

@@ -15,7 +15,8 @@
 ///     line, and whole in a tooltip. Hidden models wait behind a "Show more" row
 ///     (which sets the caller's `show_more`) unless the search finds them; "No
 ///     model matches" when nothing does. Clicking one reports `.model` with its
-///     index in the slice passed, not in the filtered view.
+///     index in the slice passed, not in the filtered view. A list taller than
+///     the card allows scrolls, its bar beside the rows at the list's edge.
 ///   - Reasoning column on the right (absent with no efforts): its title, the
 ///     dim caption (the model it is for), one row per effort, the checked one
 ///     with a check mark. Clicking one reports `.effort`.
@@ -389,7 +390,12 @@ pub const AgentPicker = struct {
             if (highlight) |position| picked = visible[position];
         }
 
-        var scroll = dvui.scrollArea(@src(), .{ .vertical_bar = .auto_overlay, .horizontal_bar = .hide }, .{
+        // The bar sits beside the rows, not over them: dvui places an overlay
+        // bar a fraction of a pixel left of the edge (gravity 0.999), so it
+        // snaps a pixel off the edge, or onto half a pixel and one narrower,
+        // and it covers the check marks. Beside them it ends at the list's
+        // edge on whole physical pixels.
+        var scroll = dvui.scrollArea(@src(), .{ .vertical_bar = .auto, .horizontal_bar = .hide }, .{
             .expand = .both,
             .background = false,
             .margin = dvui.Rect.all(0),
