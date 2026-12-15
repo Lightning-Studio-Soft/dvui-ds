@@ -420,6 +420,18 @@ pub fn opts(btn_variant: tokens.Variant, btn_size: tokens.Size) dvui.Options {
             .padding = padding,
             .font = font,
         },
+        // A ghost at rest, the danger tint under the pointer.
+        .ghost_danger => .{
+            .color_fill = .{ .color = .transparent },
+            .color_fill_hover = .{ .color = theme.dangerSoftHover() },
+            .color_fill_press = .{ .color = theme.dangerSoftHover() },
+            .color_text = .{ .color = theme.text_secondary },
+            .corners = radius,
+            .border = dvui.Rect.all(0),
+            .margin = dvui.Rect.all(0),
+            .padding = padding,
+            .font = font,
+        },
         // Accent ghost (AI): accent text, accent hover
         .accent_ghost => .{
             .color_fill = .{ .color = .transparent },
@@ -441,7 +453,7 @@ fn iconColors(btn_variant: tokens.Variant) struct { fill: tokens.Color, stroke: 
         // Dark ink, because `.filled` is painted with the accent itself.
         .filled => .{ .fill = theme.surface_0, .stroke = theme.surface_0 },
         .outlined => .{ .fill = theme.text_secondary, .stroke = theme.text_secondary },
-        .ghost => .{ .fill = theme.text_secondary, .stroke = theme.text_secondary },
+        .ghost, .ghost_danger => .{ .fill = theme.text_secondary, .stroke = theme.text_secondary },
         .danger => .{ .fill = theme.destructive, .stroke = theme.destructive },
         .accent_ghost => .{ .fill = theme.accent, .stroke = theme.accent },
     };
@@ -453,7 +465,7 @@ fn variantTextColor(btn_variant: tokens.Variant) Color {
     return switch (btn_variant) {
         .filled => theme.surface_0,
         .outlined => theme.text_secondary,
-        .ghost => theme.text_secondary,
+        .ghost, .ghost_danger => theme.text_secondary,
         .danger => theme.destructive,
         .accent_ghost => theme.accent,
     };

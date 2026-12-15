@@ -223,3 +223,13 @@ test "opts has no gravity_y set" {
     const o = btn.opts(.ghost, .sm);
     try std.testing.expect(o.gravity_y == null);
 }
+
+test "ghost_danger is a ghost at rest and the danger tint under the pointer" {
+    const theme = tokens.current;
+    const rest = btn.opts(.ghost, .sm);
+    const o = btn.opts(.ghost_danger, .sm);
+    try std.testing.expectEqual(rest.color_fill, o.color_fill);
+    try std.testing.expectEqual(rest.color_text, o.color_text);
+    try std.testing.expectEqual(theme.dangerSoftHover(), o.color_fill_hover.?.color);
+    try std.testing.expectEqual(theme.dangerSoftHover(), o.color_fill_press.?.color);
+}

@@ -120,7 +120,7 @@ fn titleBar(src: std.builtin.SourceLocation) void {
     ds.pill(@src(), "Claude Code").tone(.accent).icon("bot", ds.icons.bot).draw();
     _ = ds.iconButton(@src(), "minus", ds.icons.minus).size(.sm).draw();
     _ = ds.iconButton(@src(), "maximize", ds.icons.maximize).size(.sm).draw();
-    _ = ds.iconButton(@src(), "x", ds.icons.x).variant(.danger).size(.sm).draw();
+    _ = ds.iconButton(@src(), "x", ds.icons.x).variant(.ghost_danger).size(.sm).draw();
 }
 
 fn chatColumn(src: std.builtin.SourceLocation, width: f32) void {

@@ -14,6 +14,9 @@ pub const Variant = enum {
     ghost,
     danger,
     accent_ghost,
+    /// A ghost until the pointer is over it, then `danger`: a window's close
+    /// button, which is not an alarm while nobody is reaching for it.
+    ghost_danger,
 };
 
 pub const Size = enum {

@@ -97,6 +97,9 @@ pub fn addAllEvents(self: *@This(), win: *dvui.Window) void {
             },
             .mouse_button_up => |btn| self.handleMouseButton(win, btn, false),
             .mouse_wheel => |wheel| handleMouseWheel(win, wheel),
+            // dvui moves the pointer off the window, so the last control it
+            // was over does not stay lit, nor its tooltip up, once it is gone.
+            .window_mouse_leave => win.addEventWindow(.{ .action = .leave }) catch {},
             .window_display_scale_changed, .window_pixel_size_changed => {
                 self.scale = detectContentScale(self.window);
             },
