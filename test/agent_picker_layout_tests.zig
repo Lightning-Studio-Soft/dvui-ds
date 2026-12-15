@@ -297,37 +297,41 @@ test "model rows are one control, or two lines and their inset, in whole physica
     }
 }
 
-test "a check mark ends its row; the search glyph starts the field, before the entry" {
+test "a check mark ends its row, in a narrow picker too; the search glyph starts the field, before the entry" {
     const theme = ds.tokens.current;
     for (scales) |scale| {
-        var t = try open(scale);
-        defer t.deinit();
-        dvui.debug.captureFrame();
-        try steps(2);
-        defer dvui.debug.clearCaptures(std.testing.allocator);
-        const nodes = try lint.snapshot(std.testing.allocator, scale);
-        defer std.testing.allocator.free(nodes);
+        for ([_]f32{ ds.chat.agentPickerDefaultWidth, 300 }) |width| {
+            var t = try open(scale);
+            defer t.deinit();
+            picker_width = width;
+            try dvui.testing.settle(frame);
+            dvui.debug.captureFrame();
+            try steps(2);
+            defer dvui.debug.clearCaptures(std.testing.allocator);
+            const nodes = try lint.snapshot(std.testing.allocator, scale);
+            defer std.testing.allocator.free(nodes);
 
-        const row = (try dvui.testing.tagGet(ds.chat.agentPickerModelTags[0])).rect;
-        const entry = (try dvui.testing.tagGet("agent-picker.search")).rect;
-        var check: ?dvui.Rect.Physical = null;
-        var glyph: ?dvui.Rect.Physical = null;
-        // An icon is a childless glyph-sized square (icons have no name).
-        const glyph_size = theme.chrome_control_height * theme.icon_button_ratio;
-        for (nodes) |node| {
-            if (node.children != 0 or !std.mem.endsWith(u8, node.src_file, "agent_picker.zig")) continue;
-            if (@abs(node.border.w - glyph_size) > 0.5 or @abs(node.border.h - glyph_size) > 0.5) continue;
-            const box = node.physical;
-            const middle = box.y + box.h / 2;
-            if (box.x < row.x or box.x + box.w > row.x + row.w) continue;
-            if (middle > row.y and middle < row.y + row.h) check = box;
-            if (middle > entry.y and middle < entry.y + entry.h) glyph = box;
+            const row = (try dvui.testing.tagGet(ds.chat.agentPickerModelTags[0])).rect;
+            const entry = (try dvui.testing.tagGet("agent-picker.search")).rect;
+            var check: ?dvui.Rect.Physical = null;
+            var glyph: ?dvui.Rect.Physical = null;
+            // An icon is a childless glyph-sized square (icons have no name).
+            const glyph_size = theme.chrome_control_height * theme.icon_button_ratio;
+            for (nodes) |node| {
+                if (node.children != 0 or !std.mem.endsWith(u8, node.src_file, "agent_picker.zig")) continue;
+                if (@abs(node.border.w - glyph_size) > 0.5 or @abs(node.border.h - glyph_size) > 0.5) continue;
+                const box = node.physical;
+                const middle = box.y + box.h / 2;
+                if (box.x < row.x or box.x + box.w > row.x + row.w) continue;
+                if (middle > row.y and middle < row.y + row.h) check = box;
+                if (middle > entry.y and middle < entry.y + entry.h) glyph = box;
+            }
+            const mark = check orelse return error.NoCheckMark;
+            const search_glyph = glyph orelse return error.NoSearchGlyph;
+            try std.testing.expectApproxEqAbs(row.x + row.w - theme.space_sm * scale, mark.x + mark.w, 0.5 + scale);
+            try std.testing.expect(search_glyph.x + search_glyph.w <= entry.x + 0.5);
+            try std.testing.expect(search_glyph.x - row.x <= theme.space_sm * scale + 0.5);
         }
-        const mark = check orelse return error.NoCheckMark;
-        const search_glyph = glyph orelse return error.NoSearchGlyph;
-        try std.testing.expectApproxEqAbs(row.x + row.w - theme.space_sm * scale, mark.x + mark.w, 0.5 + scale);
-        try std.testing.expect(search_glyph.x + search_glyph.w <= entry.x + 0.5);
-        try std.testing.expect(search_glyph.x - row.x <= theme.space_sm * scale + 0.5);
     }
 }
 
@@ -353,6 +357,24 @@ test "the footer note sits right of the modes, and under them, whole, when the r
             } else {
                 try std.testing.expect(note.y >= mode.y + mode.h);
             }
+        }
+    }
+}
+
+test "a narrow picker keeps the Reasoning column whole; the models column gives way" {
+    for (scales) |scale| {
+        for ([_]f32{ ds.chat.agentPickerDefaultWidth, 300 }) |width| {
+            var t = try open(scale);
+            defer t.deinit();
+            picker_width = width;
+            try dvui.testing.settle(frame);
+
+            const effort = (try dvui.testing.tagGet(ds.chat.agentPickerEffortTags[0])).rect;
+            const model = (try dvui.testing.tagGet(ds.chat.agentPickerModelTags[0])).rect;
+            const card = (try dvui.testing.tagGet("agent-picker")).rect;
+            try std.testing.expectApproxEqAbs(ds.chat.agentPickerReasoningWidth, effort.w / scale, 0.5);
+            try std.testing.expect(effort.x + effort.w <= card.x + card.w + 0.5);
+            try std.testing.expect(model.x + model.w <= effort.x + 0.5);
         }
     }
 }

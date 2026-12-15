@@ -289,10 +289,13 @@ pub const AgentPicker = struct {
         var middle = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_md }, bareOpts(.both));
         defer middle.deinit();
 
+        // The Reasoning column first, packed at the row's end, so it keeps its
+        // width in a narrow picker and the models column, whose details have
+        // tooltips, gives way.
+        var effort_picked: ?usize = null;
+        if (self.efforts_val.len > 0) effort_picked = self.drawEfforts();
         if (self.drawModels(popover_id)) |index| action = .{ .model = index };
-        if (self.efforts_val.len > 0) {
-            if (self.drawEfforts()) |index| action = .{ .effort = index };
-        }
+        if (effort_picked) |index| action = .{ .effort = index };
         return action;
     }
 
@@ -421,6 +424,7 @@ pub const AgentPicker = struct {
         var column = dvui.box(@src(), .{ .dir = .vertical }, bareOpts(.vertical).override(.{
             .min_size_content = .{ .w = reasoning_width },
             .max_size_content = .width(reasoning_width),
+            .gravity_x = 1,
         }));
         defer column.deinit();
         {
@@ -700,6 +704,9 @@ fn drawModelRow(model: AgentPicker.Model, model_index: usize, highlighted: bool,
     {
         var line = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, bareOpts(.both));
         defer line.deinit();
+        // The check mark first, packed at the end, so a narrow row elides its
+        // text rather than lose the mark.
+        if (model.checked) drawIcon(@src(), ds.Source.namedIcon("check", ds.icons.check), theme.accent, theme.chrome_control_height * theme.icon_button_ratio, 1);
         {
             var text = dvui.box(@src(), .{ .dir = .vertical }, bareOpts(.horizontal));
             defer text.deinit();
@@ -708,7 +715,6 @@ fn drawModelRow(model: AgentPicker.Model, model_index: usize, highlighted: bool,
                 textLine(@src(), model.detail, ds.font(theme.font_size_xs), theme.text_muted, theme.line_height_xs);
             }
         }
-        if (model.checked) drawIcon(@src(), ds.Source.namedIcon("check", ds.icons.check), theme.accent, theme.chrome_control_height * theme.icon_button_ratio, 1);
     }
     if (model.detail.len > 0) ds.tooltip(@src(), rect).text(model.detail).draw();
     return .{ .clicked = button.clicked(), .pointed = pointed };

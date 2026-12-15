@@ -265,6 +265,7 @@ const PickerShot = struct {
     const modes = [_]Picker.Mode{ .{ .label = "Ask first" }, .{ .label = "Skip prompts", .checked = true, .danger = true } };
     var search: [64]u8 = @splat(0);
     var show_more = false;
+    var width: f32 = ds.chat.agentPickerDefaultWidth;
 
     fn frame() !dvui.App.Result {
         const theme = ds.tokens.current;
@@ -278,6 +279,7 @@ const PickerShot = struct {
         holder.deinit();
         _ = ds.chat.agentPicker(@src())
             .anchor(anchor)
+            .width(width)
             .providers(&providers, 1)
             .title("Codex CLI")
             .subtitle("0.160.0 · bundled list")
@@ -309,4 +311,11 @@ test "agent picker searching at scale 1.75" {
     PickerShot.search = @splat(0);
     defer PickerShot.search = @splat(0);
     try shots.captureDriven("agent_picker_search_175x.png", 600, 480, 1.75, PickerShot.frame, PickerShot.typeMini);
+}
+
+test "agent picker too narrow for the footer note beside the modes, at scale 1.75" {
+    PickerShot.search = @splat(0);
+    PickerShot.width = 320;
+    defer PickerShot.width = ds.chat.agentPickerDefaultWidth;
+    try shots.captureAt("agent_picker_narrow_175x.png", 360, 480, 1.75, PickerShot.frame);
 }

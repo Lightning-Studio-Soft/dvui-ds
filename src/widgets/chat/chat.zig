@@ -38,6 +38,8 @@ pub const AgentPicker = @import("agent_picker.zig").AgentPicker;
 /// The picker's size by default, logical px.
 pub const agentPickerDefaultWidth = @import("agent_picker.zig").default_width;
 pub const agentPickerDefaultMaxHeight = @import("agent_picker.zig").default_max_height;
+/// The Reasoning column's width, logical px.
+pub const agentPickerReasoningWidth = @import("agent_picker.zig").reasoning_width;
 /// The picker's row tags, index N at `[N]`, for a host's tests.
 pub const agentPickerProviderTags = @import("agent_picker.zig").provider_tags;
 pub const agentPickerModelTags = @import("agent_picker.zig").model_tags;
