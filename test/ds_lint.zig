@@ -164,6 +164,18 @@ pub fn snapshot(allocator: std.mem.Allocator, scale: f32) ![]Node {
     return build(allocator, captured.widgets.items, scale);
 }
 
+/// `snapshot` of one of the frames `dvui.debug.captureFrames(n)` kept,
+/// `index` 0 the oldest: to follow a widget through consecutive frames, from
+/// the one it first appears in. The caller owns the slice.
+///
+///   dvui.debug.captureFrames(4);
+///   for (0..5) |_| _ = try dvui.testing.step(frame);
+///   const first = try lint.snapshotFrame(allocator, 0, scale);
+pub fn snapshotFrame(allocator: std.mem.Allocator, index: usize, scale: f32) ![]Node {
+    if (index >= dvui.debug.capturedFrameCount()) return error.NoCapture;
+    return build(allocator, dvui.debug.frames.items[index].widgets.items, scale);
+}
+
 fn build(allocator: std.mem.Allocator, raw: []const dvui.Debug.CapturedWidget, scale: f32) ![]Node {
     var nodes = try allocator.alloc(Node, raw.len);
     errdefer allocator.free(nodes);

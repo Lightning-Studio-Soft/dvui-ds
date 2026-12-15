@@ -394,8 +394,9 @@ pub const AgentPicker = struct {
         // bar a fraction of a pixel left of the edge (gravity 0.999), so it
         // snaps a pixel off the edge, or onto half a pixel and one narrower,
         // and it covers the check marks. Beside them it ends at the list's
-        // edge on whole physical pixels.
-        var scroll = dvui.scrollArea(@src(), .{ .vertical_bar = .auto, .horizontal_bar = .hide }, .{
+        // edge on whole physical pixels, and `modelScrollArea` makes it whole
+        // from the frame it first shows.
+        var scroll = modelScrollArea(@src(), .{
             .expand = .both,
             .background = false,
             .margin = dvui.Rect.all(0),
@@ -557,6 +558,29 @@ fn labelOpts(font: dvui.Font, color: dvui.Color) dvui.Options {
         .margin = dvui.Rect.all(0),
         .gravity_y = 0.5,
     };
+}
+
+/// The model list's scroll area, its bar beside the rows. On the frame a bar
+/// first shows, dvui places it at `ScrollBarWidget.defaults`' size (10 logical
+/// px) and only rounds that up to whole physical pixels once it has measured
+/// the bar, so at 1.75 a new bar's 17.5 px start on half a pixel and snap to
+/// 17, one short of the 18 it asks for. The area is made with that default
+/// already whole, and the default put back.
+fn modelScrollArea(src: std.builtin.SourceLocation, opts: dvui.Options) *dvui.ScrollAreaWidget {
+    const bar_default = dvui.ScrollBarWidget.defaults.min_size_content;
+    defer dvui.ScrollBarWidget.defaults.min_size_content = bar_default;
+    if (bar_default) |size| {
+        const scale = ds.pixelScale();
+        dvui.ScrollBarWidget.defaults.min_size_content = .{ .w = wholeUpPx(size.w, scale), .h = wholeUpPx(size.h, scale) };
+    }
+    return dvui.scrollArea(src, .{ .vertical_bar = .auto, .horizontal_bar = .hide }, opts);
+}
+
+/// A logical length rounded UP to whole physical pixels, as dvui rounds a
+/// measured size (less a thousandth for what f32 adds).
+fn wholeUpPx(logical: f32, scale: f32) f32 {
+    if (scale <= 0 or logical <= 0) return logical;
+    return @ceil(logical * scale - 0.001) / scale;
 }
 
 /// One line of text in a box exactly `height` tall.

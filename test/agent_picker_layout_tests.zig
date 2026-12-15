@@ -458,3 +458,130 @@ test "a scrolling model list keeps its scrollbar whole, on whole physical pixels
         return error.ScrollbarMisplaced;
     }
 }
+
+/// The editor's picker as its provider test draws it: hung from a zero anchor,
+/// so it clamps to the window's top-left, 560 wide and 285.14 tall in a
+/// 1140 x 800 physical window at 1.75. Claude Code's short list shows until a click on the rail
+/// The editor's picker as its provider test draws it: hung from a zero anchor,
+/// so it clamps to the window's top-left, 560 wide and 285.14 tall in a
+/// 1140 x 800 physical window at 1.75. Claude Code's short list shows until a
+/// click on the rail switches to Codex's, which scrolls.
+const EditorPicker = struct {
+    const claude_models = [_]Picker.Model{ .{ .label = "Default", .checked = true }, .{ .label = "Opus" }, .{ .label = "Sonnet" } };
+    const codex_models = [_]Picker.Model{
+        .{ .label = "Default", .checked = true }, .{ .label = "GPT-6-Astra" },  .{ .label = "GPT-6.1-Sol" },
+        .{ .label = "GPT-6-Sol" },                .{ .label = "GPT-6-Luna" },   .{ .label = "GPT-5.6-Sol" },
+        .{ .label = "GPT-5.6-Terra" },            .{ .label = "GPT-5.6-Luna" }, .{ .label = "GPT-5.5", .hidden = true },
+    };
+    const codex_efforts = [_]Picker.Effort{ .{ .label = "Default", .checked = true }, .{ .label = "Low" }, .{ .label = "Medium" }, .{ .label = "High" }, .{ .label = "Extra high" } };
+    var selected: usize = 0;
+    var width: f32 = 560;
+    var id_extra: usize = 0;
+    var search_text: [64]u8 = @splat(0);
+    var more = false;
+
+    fn draw() !dvui.App.Result {
+        var page = dvui.box(@src(), .{}, .{
+            .expand = .both,
+            .background = true,
+            .color_fill = .{ .color = ds.tokens.current.surface_0 },
+            .margin = dvui.Rect.all(0),
+            .padding = dvui.Rect.all(0),
+        });
+        defer page.deinit();
+        const action = ds.chat.agentPicker(@src())
+            .anchor(.{ .x = 0, .y = 0, .w = 0, .h = 0 })
+            .width(width)
+            // The editor's card is cut to 499 physical px (285.14 logical),
+            // which leaves its list 152 tall: Codex's list scrolls.
+            .maxHeight(499.0 / 1.75)
+            .idExtra(id_extra)
+            .providers(&providers, selected)
+            .title(providers[selected].name)
+            .subtitle("the list this version ships with")
+            .search(&search_text)
+            .models(if (selected == 1) &codex_models else &claude_models, &more)
+            .efforts(&codex_efforts, "Default")
+            .modes(&modes, "Applies from the next turn")
+            .draw();
+        switch (action) {
+            .provider => |index| selected = index,
+            else => {},
+        }
+        return .ok;
+    }
+
+    /// The narrowest the model list's bar is, in physical px, over the frames
+    /// from a click that switches to Codex's list, and the frame its bar
+    /// first shows in (0 the click's own).
+    const Bar = struct { width: f32 = 0, x: f32 = 0, frame: usize = 0, first: usize = 0 };
+
+    /// Open a new picker on Claude Code's list (a new id, so no bar size is
+    /// left from before), click Codex on the rail and follow the bar.
+    fn switchToScrollingList(scale: f32) !Bar {
+        id_extra += 1;
+        selected = 0;
+        _ = try dvui.testing.step(draw);
+        try dvui.testing.settle(draw);
+        try dvui.testing.moveTo(ds.chat.agentPickerProviderTags[1]);
+        _ = try dvui.testing.step(draw);
+        try dvui.testing.click(.left);
+        dvui.debug.clearCaptures(std.testing.allocator);
+        dvui.debug.captureFrames(6);
+        for (0..7) |_| _ = try dvui.testing.step(draw);
+        try std.testing.expectEqual(@as(usize, 1), selected);
+
+        var seen: ?Bar = null;
+        for (0..dvui.debug.capturedFrameCount()) |index| {
+            const nodes = try lint.snapshotFrame(std.testing.allocator, index, scale);
+            defer std.testing.allocator.free(nodes);
+            for (nodes) |node| {
+                if (node.children != 0 or !node.visible or !std.mem.eql(u8, node.src_file, "ScrollAreaWidget.zig")) continue;
+                const first = if (seen) |bar| bar.first else index;
+                if (seen == null or node.physical.w < seen.?.width) seen = .{ .width = node.physical.w, .x = node.physical.x, .frame = index, .first = first };
+            }
+        }
+        return seen orelse error.NoScrollbar;
+    }
+};
+
+test "the model list's scrollbar is whole from the first frame it shows, in the editor's picker, at any placement" {
+    ds.init(ds.tokens.current);
+    EditorPicker.search_text = @splat(0);
+    EditorPicker.more = false;
+    var t = try dvui.testing.init(.{
+        .window_size = .{ .w = 1140 / 2, .h = 800 / 2 },
+        .window_init_opts = .{ .theme = ds.tokens.dvuiTheme() },
+    });
+    defer t.deinit();
+    defer dvui.debug.clearCaptures(std.testing.allocator);
+
+    // The editor's own placement first, 560 wide at 1.75 with the list's edge
+    // on physical px 714; then widths an eighth of a logical px apart, which
+    // put that edge on whole and fractional pixels, at each scale.
+    const editor_scales = [_]f32{ 1.75, 1, 1.25, 1.5, 2 };
+    const widths = 17;
+    var cut: usize = 0;
+    for (editor_scales) |scale| {
+        t.window.content_scale = scale / 2;
+        // What dvui measures a bar at, rounded up to whole physical px: 18 at 1.75.
+        const whole = @ceil(dvui.ScrollBarWidget.defaults.min_size_contentGet().w * scale - 0.001);
+        for (0..widths) |width_index| {
+            EditorPicker.width = 560 - @as(f32, @floatFromInt(width_index)) / 8;
+            const bar = try EditorPicker.switchToScrollingList(scale);
+            // The list did not scroll when the capture began, so the bar's
+            // first frame is among those checked.
+            if (bar.first == 0) return error.BarShownBeforeTheClick;
+            if (bar.width == whole) continue;
+            if (cut < 3) std.debug.print("width {d:.3} at {d}: frame {d} after the click, the bar is {d:.2} physical px wide at x {d:.2}, not {d}\n", .{ EditorPicker.width, scale, bar.frame, bar.width, bar.x, whole });
+            cut += 1;
+        }
+    }
+    // The picker puts dvui's own default (10 x 10) back after making its
+    // list, even after a whole run of picker tests.
+    try std.testing.expectEqual(@as(?dvui.Size, .{ .w = 10, .h = 10 }), dvui.ScrollBarWidget.defaults.min_size_content);
+    if (cut != 0) {
+        std.debug.print("{d} of {d} placements cut a new bar short\n", .{ cut, editor_scales.len * widths });
+        return error.ScrollbarCutShort;
+    }
+}
