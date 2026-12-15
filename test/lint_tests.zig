@@ -572,3 +572,18 @@ test "a text input draws on whole physical pixels" {
     };
     try expectClean(.{ .w = 300, .h = 200 }, "text_input.zig", Local.frame);
 }
+
+test "a popover's card and its content are snapped" {
+    const Local = struct {
+        fn frame() !dvui.App.Result {
+            var background = page(@src());
+            defer background.deinit();
+            var pop = ds.popover(@src()).anchor(.{ .x = 20.3, .y = 20, .w = 80, .h = 28 }).width(241.3).open();
+            defer pop.deinit();
+            ds.label(@src(), "Popover").style(.secondary).draw();
+            _ = ds.button(@src(), "Done").variant(.filled).size(.sm).draw();
+            return .ok;
+        }
+    };
+    try expectClean(.{ .w = 420, .h = 200 }, "popover.zig", Local.frame);
+}

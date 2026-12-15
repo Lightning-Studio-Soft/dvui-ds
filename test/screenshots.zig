@@ -500,6 +500,33 @@ test "modal" {
     try capture("modal.png", 440, 300, Local.frame);
 }
 
+test "popover" {
+    const Local = struct {
+        fn frame() !dvui.App.Result {
+            const theme = ds.tokens.current;
+            var bg = background(@src());
+            defer bg.deinit();
+            var col = ds.column(@src()).padding(theme.space_lg).gap(theme.space_sm).draw();
+            defer col.deinit();
+            ds.label(@src(), "Page content under the card").style(.secondary).draw();
+            var holder = dvui.box(@src(), .{}, .{ .margin = dvui.Rect.all(0), .padding = dvui.Rect.all(0) });
+            const anchor: dvui.Rect.Natural = .cast(dvui.windowRectScale().rectFromPhysical(holder.data().rectScale().r));
+            _ = ds.button(@src(), "Model").variant(.outlined).size(.sm).icon("chevron-down", ds.icons.chevron_down).draw();
+            holder.deinit();
+            ds.label(@src(), "More page content, covered by the card where it overlaps.").style(.muted).draw();
+            ds.label(@src(), "And another line of it.").style(.muted).draw();
+
+            var pop = ds.popover(@src()).anchor(anchor).width(260).open();
+            defer pop.deinit();
+            ds.label(@src(), "Popover").style(.secondary).font(.heading).draw();
+            ds.label(@src(), "Hung from its anchor, over the page.").style(.muted).draw();
+            _ = ds.button(@src(), "Done").variant(.filled).size(.sm).draw();
+            return .ok;
+        }
+    };
+    try captureAt("popover.png", 420, 240, 1.75, Local.frame);
+}
+
 test "scroll area" {
     const Local = struct {
         fn frame() !dvui.App.Result {

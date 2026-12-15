@@ -46,6 +46,7 @@ const Page = enum {
     modal,
     badge,
     tooltip,
+    popover,
     glass,
     window_frame,
     preview_frame,
@@ -133,6 +134,7 @@ fn storybookFrame() bool {
         router.link(@src(), .modal, "Modal");
         router.link(@src(), .badge, "Badge");
         router.link(@src(), .tooltip, "Tooltip");
+        router.link(@src(), .popover, "Popover");
 
         router.gap(@src(), ds.tokens.current.space_lg);
 
@@ -180,6 +182,7 @@ fn storybookFrame() bool {
             .modal => pages.modal.draw(),
             .badge => pages.badge.draw(),
             .tooltip => pages.tooltip.draw(),
+            .popover => pages.popover.draw(),
             .glass => pages.glass.draw(),
             .window_frame => pages.window_frame.draw(),
             .preview_frame => pages.preview_frame.draw(),

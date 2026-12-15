@@ -26,6 +26,7 @@ pub const dropdown = @import("dropdown.zig");
 pub const modal = @import("modal.zig");
 pub const badge = @import("badge.zig");
 pub const tooltip = @import("tooltip.zig");
+pub const popover = @import("popover.zig");
 pub const radio = @import("radio.zig");
 
 // ─── Window chrome ────────────────────────────────────────────────────────────
