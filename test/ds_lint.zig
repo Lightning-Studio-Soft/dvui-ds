@@ -9,7 +9,8 @@
 //!
 //! Only the four rules that ds widgets can actually be responsible for are
 //! implemented. Containment, overlap and elision are the composing app's
-//! business — a widget cannot know how small a pane it will be put in.
+//! business — a widget cannot know how small a pane it will be put in — except
+//! for a widget that promises to fit any width: `elided` checks that one.
 //!
 //!   snapped    at a fractional scale, everything that draws a visible edge
 //!              lands within 0.01 of a whole physical pixel. Half a pixel off
@@ -71,6 +72,10 @@ pub const Node = struct {
     children: usize = 0,
     /// The largest font size the widget drew text in (logical px), 0 for none.
     text_size: f32 = 0,
+    /// Logical: the whole rect its parent gave it, margin included.
+    margin: dvui.Rect = .{},
+    expand: dvui.Options.Expand = .none,
+    visible: bool = true,
 };
 
 fn toLogical(rect: dvui.Rect.Physical, scale: f32) dvui.Rect {
@@ -183,6 +188,9 @@ fn build(allocator: std.mem.Allocator, raw: []const dvui.Debug.CapturedWidget, s
             .border = toLogical(node.rect_border, scale),
             .content = toLogical(node.rect_content, scale),
             .physical = node.rect_border,
+            .margin = toLogical(node.rect_margin, scale),
+            .expand = node.expand,
+            .visible = node.visible,
             .parent = if (parent_id == id) null else positions.get(parent_id),
             .text_size = tallest: {
                 var tallest: f32 = 0;
@@ -325,4 +333,31 @@ pub fn run(allocator: std.mem.Allocator, scale: f32, only_file: ?[]const u8, pri
     }
 
     return counts;
+}
+
+/// The engine's `elided` rule, for a widget whose contract says it fits any
+/// width it is given (a tool card's row): a leaf that does not stretch
+/// across and was given less width than dvui measured for it (its last
+/// `minSizeGet`, margin included) is cut off. Returns how many from
+/// `only_file` are. Not part of `run`: most widgets leave the room to the app.
+///
+///   const nodes = try lint.snapshot(allocator, scale);
+///   try std.testing.expectEqual(@as(usize, 0), lint.elided(nodes, "tool_card.zig", true));
+pub fn elided(nodes: []const Node, only_file: ?[]const u8, print: bool) usize {
+    var count: usize = 0;
+    for (nodes) |node| {
+        if (node.children != 0 or !node.visible or node.expand.isHorizontal()) continue;
+        if (only_file) |want| if (!std.mem.eql(u8, node.src_file, want)) continue;
+        const wanted = dvui.minSizeGet(@fromBackingInt(@intCast(node.id))) orelse continue;
+        if (wanted.w <= 0 and wanted.h <= 0) continue;
+        const margin = @max(0, node.margin.w - node.border.w);
+        const cut = wanted.w - node.border.w - margin;
+        if (cut <= tolerance) continue;
+        count += 1;
+        if (print) std.debug.print(
+            "  elided: {s}:{d} {s} wants {d:.2} px but has {d:.2} ({d:.2} px cut off)\n",
+            .{ node.src_file, node.src_line, node.name, wanted.w, node.border.w, cut },
+        );
+    }
+    return count;
 }

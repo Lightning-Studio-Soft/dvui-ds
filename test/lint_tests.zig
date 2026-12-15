@@ -661,3 +661,82 @@ test "the agent picker lints clean with the pointer on a rail button or a model 
         }
     }
 }
+
+/// Three tool cards in a column `width` logical px wide, each with details so
+/// it draws its chevron: the editor's own (`set_component` and a short
+/// summary), a long name over a long one-line plan, and that card with a link
+/// in the summary's place.
+const ToolCardFixture = struct {
+    var width: f32 = 400;
+    var open = false;
+    var opened = false;
+    const long_name = "project_set_component_override";
+    const long_summary = "{\"steps\":[{\"op\":\"spawn\",\"name\":\"Ball\"},{\"op\":\"set_component\",\"entity\":3,\"component\":\"MeshRenderer\",\"color\":[1,0,0,1]}]}";
+    fn frame() !dvui.App.Result {
+        var background = page(@src());
+        defer background.deinit();
+        var column = dvui.box(@src(), .{ .dir = .vertical, .gap = ds.tokens.current.space_sm }, .{
+            .min_size_content = .{ .w = width },
+            .max_size_content = .width(width),
+        });
+        defer column.deinit();
+        ds.chat.toolCard(@src(), "set_component", "entity 3 · MeshRenderer", .ok).details("{}").expanded(&open).draw();
+        ds.chat.toolCard(@src(), long_name, long_summary, .ok).details(long_summary).expanded(&open).draw();
+        ds.chat.toolCard(@src(), long_name, "", .failed).details(long_summary).expanded(&open).link(long_summary, &opened).draw();
+        return .ok;
+    }
+};
+
+test "a tool card fits any width: a long name and summary ellipsize, the chevron keeps its whole size" {
+    const tool_card_file = "tool_card.zig";
+    // 720 physical px at 1.75 is the editor's chat column.
+    for ([_]f32{ 400, 720.0 / 1.75, 200 }) |width| {
+        for (scales) |scale| {
+            ToolCardFixture.width = width;
+            defer ToolCardFixture.width = 400;
+            ds.init(ds.tokens.current);
+            var t = try dvui.testing.init(.{
+                .window_size = .{ .w = (width + 40) * scale / 2, .h = 200 * scale / 2 },
+                .window_init_opts = .{ .theme = ds.tokens.dvuiTheme() },
+            });
+            defer t.deinit();
+            t.window.content_scale = scale / 2;
+            _ = try dvui.testing.step(ToolCardFixture.frame);
+            try dvui.testing.settle(ToolCardFixture.frame);
+            dvui.debug.captureFrame();
+            _ = try dvui.testing.step(ToolCardFixture.frame);
+            _ = try dvui.testing.step(ToolCardFixture.frame);
+            defer dvui.debug.clearCaptures(std.testing.allocator);
+            const nodes = try lint.snapshot(std.testing.allocator, scale);
+            defer std.testing.allocator.free(nodes);
+
+            var too_wide: usize = 0;
+            var chevrons: usize = 0;
+            var short_chevrons: usize = 0;
+            const chevron_px = @round(ds.tokens.current.icon_sm * scale);
+            for (nodes) |node| {
+                if (!std.mem.eql(u8, node.src_file, tool_card_file)) continue;
+                const wanted = dvui.minSizeGet(@fromBackingInt(@intCast(node.id))) orelse continue;
+                // A card asks for no more width than it was given.
+                const parent_is_card = if (node.parent) |slot| std.mem.eql(u8, nodes[slot].src_file, tool_card_file) else false;
+                if (!parent_is_card and wanted.w > node.margin.w + lint.tolerance) {
+                    std.debug.print("width {d} at {d}: a card wants {d:.2} px but has {d:.2}\n", .{ width, scale, wanted.w, node.margin.w });
+                    too_wide += 1;
+                }
+                // The chevron: the one leaf with no text and no fill.
+                if (node.children != 0 or node.text_size != 0 or node.background) continue;
+                chevrons += 1;
+                if (node.physical.w != chevron_px or node.physical.x != @round(node.physical.x)) {
+                    std.debug.print("width {d} at {d}: a chevron is {d:.2} physical px wide at x {d:.2}, not {d}\n", .{ width, scale, node.physical.w, node.physical.x, chevron_px });
+                    short_chevrons += 1;
+                }
+            }
+            const counts = try lint.run(std.testing.allocator, scale, tool_card_file, true);
+            const cut = lint.elided(nodes, tool_card_file, true);
+            if (too_wide + short_chevrons + counts.total() + cut != 0 or chevrons != 3) {
+                std.debug.print("width {d} at {d}: {d} cards too wide, {d} of {d} chevrons short, {d} lint findings, {d} elided\n", .{ width, scale, too_wide, short_chevrons, chevrons, counts.total(), cut });
+                return error.ToolCardOverflows;
+            }
+        }
+    }
+}

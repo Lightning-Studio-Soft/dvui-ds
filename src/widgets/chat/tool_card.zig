@@ -2,6 +2,9 @@
 ///   - Row: status dot (running = warn colour with a slow pulse, ok = success green,
 ///     failed = destructive, denied = muted), mono tool name, secondary summary
 ///     (single line, ellipsized), chevron on the right when `details` is non-empty.
+///     The card fits any width: the chevron keeps its whole size, and the name and
+///     the summary share what the row has left and never ask for more, so a long
+///     summary ellipsizes first and a long name after it.
 ///   - Click toggles `expanded_state.*` (when provided); expanded shows `details`
 ///     in a mono block on `surface_0` below the row.
 ///   - `link(text, &opened)`: the summary's place holds `text` as a link (accent,
@@ -39,6 +42,9 @@ const pulse_floor: f32 = 0.35;
 const pulse_half_period: i32 = motion.slower * 2;
 /// Status dot diameter — matches the `badge` dot so the two line up in a list.
 const dot_diameter: f32 = 8;
+/// The least width a link in the summary's place keeps, so it stays a target a
+/// pointer can hit: WCAG 2.2's minimum target size (2.5.8), 24 CSS px.
+const link_min_width: f32 = 24;
 
 pub fn toolCard(src: std.builtin.SourceLocation, name: []const u8, summary: []const u8, status: ToolStatus) ToolCard {
     return .{ .src = src, .name = name, .summary = summary, .status = status };
@@ -129,33 +135,35 @@ pub const ToolCard = struct {
             var header = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, headerOpts(theme));
             defer header.deinit();
 
+            const chevron = self.details_text.len > 0;
+            if (chevron) drawChevron(is_expanded);
+
             drawStatusDot(header.data().id, self.status, theme);
 
-            dvui.labelNoFmt(@src(), self.name, .{}, .{
-                .color_text = .{ .color = theme.text_primary },
-                .font = monoFont(theme.font_size_md).withWeight(.medium),
-                .gravity_y = 0.5,
-            });
+            // The name and the summary share what the row has left after the
+            // dot, the chevron and the gaps, and neither asks for more, so a
+            // long one ellipsizes instead of pushing the row past the card.
+            // The name leaves the summary its gap and its padding, or a link
+            // its whole target.
+            const gap = theme.space_sm;
+            const chevron_width: f32 = if (chevron) theme.icon_sm + gap else 0;
+            const room = @max(0, header.data().contentRect().w - chevron_width - dot_diameter - gap);
+            const summary_floor = if (linked) link_min_width else labelInset();
+            const name_width = drawName(self.name, @max(0, room - gap - summary_floor), theme);
+            const summary_room = @max(0, room - name_width - gap);
 
-            // The summary takes the leftover width and ellipsizes (single line);
-            // a link takes its place.
+            // The summary takes that leftover width and ellipsizes (single
+            // line); a link takes its place.
             if (linked) {
-                if (drawLink(card.data().id, self.link_text, theme)) self.link_opened.?.* = true;
+                if (drawLink(card.data().id, self.link_text, summary_room, theme)) self.link_opened.?.* = true;
             } else {
                 dvui.labelNoFmt(@src(), self.summary, .{}, .{
                     .color_text = .{ .color = theme.text_secondary },
                     .font = ds.font(theme.font_size_md),
                     .expand = .horizontal,
                     .gravity_y = 0.5,
+                    .max_size_content = .width(@max(0, summary_room - labelInset())),
                 });
-            }
-
-            if (self.details_text.len > 0) {
-                if (is_expanded) {
-                    ds.icon(@src(), ds.Source.namedIcon("chevron-down", ds.icons.chevron_down)).style(.muted).size(.sm).draw();
-                } else {
-                    ds.icon(@src(), ds.Source.namedIcon("chevron-right", ds.icons.chevron_right)).style(.muted).size(.sm).draw();
-                }
             }
         }
 
@@ -183,12 +191,52 @@ fn onLink(card_id: dvui.Id, event: dvui.Event.EventTypes) bool {
     };
 }
 
+/// The chevron, drawn first and packed at the row's end, so it keeps its whole
+/// size however long the name and the summary are.
+fn drawChevron(expanded: bool) void {
+    var holder = dvui.box(@src(), .{}, .{
+        .gravity_x = 1,
+        .gravity_y = 0.5,
+        .margin = dvui.Rect.all(0),
+        .padding = dvui.Rect.all(0),
+    });
+    defer holder.deinit();
+    if (expanded) {
+        ds.icon(@src(), ds.Source.namedIcon("chevron-down", ds.icons.chevron_down)).style(.muted).size(.sm).draw();
+    } else {
+        ds.icon(@src(), ds.Source.namedIcon("chevron-right", ds.icons.chevron_right)).style(.muted).size(.sm).draw();
+    }
+}
+
+/// The mono tool name, asking for no more than `room` logical px (past it, it
+/// ellipsizes). Returns the width it took.
+fn drawName(name: []const u8, room: f32, theme: tokens.Theme) f32 {
+    var label: dvui.LabelWidget = undefined;
+    label.initNoFmt(@src(), name, .{}, .{
+        .color_text = .{ .color = theme.text_primary },
+        .font = monoFont(theme.font_size_md).withWeight(.medium),
+        .gravity_y = 0.5,
+        .max_size_content = .width(@max(0, room - labelInset())),
+    });
+    label.draw();
+    const width = label.data().rect.w;
+    label.deinit();
+    return width;
+}
+
+/// What a label takes across besides its text (dvui's label padding, which
+/// `ds.init` sets): the least it asks for, even ellipsized to nothing.
+fn labelInset() f32 {
+    return dvui.LabelWidget.defaults.padSize(.{}).w;
+}
+
 /// The link in the summary's place: an accent, underlined label inside a button
 /// that is only a tab stop (Enter or Space opens it; the card takes the mouse,
-/// see `onLink`) and draws the focus ring when the keyboard reached it. Returns
-/// true when a key opened it. Its rectangle is remembered for the next frame's
-/// click.
-fn drawLink(card_id: dvui.Id, text: []const u8, theme: tokens.Theme) bool {
+/// see `onLink`) and draws the focus ring when the keyboard reached it. It asks
+/// for no more than `room` logical px (never under `link_min_width`) and
+/// ellipsizes past it. Returns true when a key opened it. Its rectangle is
+/// remembered for the next frame's click.
+fn drawLink(card_id: dvui.Id, text: []const u8, room: f32, theme: tokens.Theme) bool {
     var button: dvui.ButtonWidget = undefined;
     button.init(@src(), .{ .draw_focus = ds.focusVisible() }, .{
         .expand = .horizontal,
@@ -197,6 +245,7 @@ fn drawLink(card_id: dvui.Id, text: []const u8, theme: tokens.Theme) bool {
         .padding = dvui.Rect.all(0),
         .background = false,
         .corners = dvui.CornerRect.round(theme.radius_sm),
+        .max_size_content = .width(@max(room, link_min_width)),
     });
     defer button.deinit();
     defer button.drawFocus();

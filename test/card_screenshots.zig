@@ -84,6 +84,29 @@ test "chat tool card, a path you can open" {
     try shots.capture("chat_tool_card_link.png", 420, 130, Local.frame);
 }
 
+// A column narrower than the tool's name: the summary, the link and then the
+// name ellipsize, and every chevron stays whole at the row's end.
+test "chat tool cards in a narrow column, at scale 1.75" {
+    const Local = struct {
+        var open = false;
+        var opened = false;
+        const long_name = "project_set_component_override";
+        const plan = "{\"steps\":[{\"op\":\"spawn\",\"name\":\"Ball\"},{\"op\":\"set_component\",\"entity\":3}]}";
+        fn frame() !dvui.App.Result {
+            var bg = shots.background(@src());
+            defer bg.deinit();
+            var col = column(@src());
+            defer col.deinit();
+            ds.chat.toolCard(@src(), "set_component", "entity 3 · MeshRenderer", .ok).details(plan).expanded(&open).draw();
+            ds.chat.toolCard(@src(), "plan", plan, .ok).details(plan).expanded(&open).draw();
+            ds.chat.toolCard(@src(), long_name, plan, .failed).details(plan).expanded(&open).draw();
+            ds.chat.toolCard(@src(), long_name, "", .ok).details(plan).expanded(&open).link("scenes/main.scene", &opened).draw();
+            return .ok;
+        }
+    };
+    try shots.captureAt("chat_tool_cards_narrow_175x.png", 240, 200, 1.75, Local.frame);
+}
+
 // A command detail (mono) without the note, then a prose detail with the note.
 test "chat approval card" {
     const Local = struct {
