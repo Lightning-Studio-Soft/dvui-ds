@@ -10,8 +10,8 @@
             .hash = "dvui-0.5.0-dev-AQFJma5RDwH1gIqivmNBCaeEcGN_62QAzynH-2Y66WYU",
         },
         .sdl3 = .{
-            .url = "git+https://github.com/Lightning-Studio-Soft/zig-sdl3.git#45d398c76c0f05aa2ae035eff18a4d59b5cf2f35",
-            .hash = "sdl3-0.2.0-NmT1Q8qdJwDwjV27pR055vQ8RIrmHzrkfh0hZZ3ulZ4x",
+            .url = "git+https://github.com/Lightning-Studio-Soft/zig-sdl3.git#6c64c06c235d7fcdaa94bd290ed8a1ba13143b07",
+            .hash = "sdl3-0.2.0-NmT1Q8OdJwDIwYTGF-2RnjWeKf4ZBTHpPUXxhhd11CL2",
         },
         .zwgpu = .{
             .url = "git+https://github.com/Lightning-Studio-Soft/zwgpu.git#c64162458ca34efb4e76c93cc15e379dc6ae196d",
