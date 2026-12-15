@@ -27,20 +27,30 @@ fn fill() void {
     @memcpy(three_line_buffer[0..three_lines.len], three_lines);
 }
 
+/// What a state draws besides its text.
+const Extras = struct {
+    model: ?[]const u8 = null,
+    /// The "Plan first" toggle chip, on or off; absent when null.
+    plan_first: ?bool = null,
+    tag: ?[]const u8 = null,
+};
+
 /// One labelled composer.
 fn state(
     src: std.builtin.SourceLocation,
     caption: []const u8,
     buffer: []u8,
     is_busy: bool,
-    tag: ?[]const u8,
+    extras: Extras,
 ) void {
     const theme = ds.tokens.current;
     var column = ds.column(src).gap(theme.space_2xs).expand(.horizontal).draw();
     defer column.deinit();
     ds.label(@src(), caption).style(.muted).draw();
-    var entry = ds.chat.composer(@src(), buffer).busy(is_busy);
-    if (tag) |name| entry = entry.tag(name);
+    var entry = ds.chat.composer(@src(), buffer).busy(is_busy).placeholder("Ask anything… (@ files, / commands)");
+    if (extras.model) |text| entry = entry.modelLabel(text);
+    if (extras.plan_first) |on| entry = entry.toggle("Plan first", on);
+    if (extras.tag) |name| entry = entry.tag(name);
     _ = entry.draw();
 }
 
@@ -51,18 +61,18 @@ pub fn states() void {
     var column = ds.column(@src()).gap(theme.space_lg).expand(.horizontal).draw();
     defer column.deinit();
 
-    state(@src(), "empty", &empty_buffer, false, null);
-    state(@src(), "one line", &one_line_buffer, false, null);
-    state(@src(), "three lines", &three_line_buffer, false, null);
-    state(@src(), "busy", &busy_buffer, true, null);
-    state(@src(), "focused", &focused_buffer, false, "composer.focused");
+    state(@src(), "empty", &empty_buffer, false, .{});
+    state(@src(), "one line, a model, Plan first off", &one_line_buffer, false, .{ .model = "Opus 4.1", .plan_first = false });
+    state(@src(), "three lines, Plan first on", &three_line_buffer, false, .{ .model = "gpt-5.5 · high", .plan_first = true });
+    state(@src(), "busy", &busy_buffer, true, .{ .model = "Opus 4.1" });
+    state(@src(), "focused", &focused_buffer, false, .{ .tag = "composer.focused" });
 }
 
 pub fn draw() void {
     const theme = ds.tokens.current;
     ds.label(@src(), "Composer").style(.title).draw();
     ds.gap(@src(), theme.space_2xs);
-    ds.label(@src(), "One control height across the row: the attach button, the entry and Send share a top and a bottom edge, and a single-line composer is 44 px tall.").style(.muted).draw();
+    ds.label(@src(), "A card: the entry on top, full width; under it attach on the left, an optional toggle chip; then the model pill and one round send button (stop while busy) on the right. The send button's tooltip has the keys.").style(.muted).draw();
     ds.gap(@src(), theme.space_md);
     states();
 }

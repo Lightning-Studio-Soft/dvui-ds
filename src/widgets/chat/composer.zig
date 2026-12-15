@@ -1,42 +1,71 @@
-/// The chat composer at the bottom of the chat pane.
+/// The chat composer at the bottom of the chat pane: a calm card with the entry
+/// on top and one row of controls under it.
 ///
-///   - A multi-line entry over the caller's `buffer`, growing from one to eight
-///     rows with its content and scrolling past that. The buffer is never resized.
+///   - Entry: a multi-line entry over the caller's `buffer`, the card's whole
+///     width, growing from one to eight rows with its content and scrolling past
+///     that. The buffer is never resized. Its first line is one
+///     `chrome_control_height`, the same as the row under it.
 ///   - Enter submits when the buffer holds more than whitespace; Shift+Enter
 ///     inserts a newline; Esc reports `interrupted` while `busy`. Keys are read
 ///     while the entry has focus.
-///   - Left: a ghost attach icon button. Right: Send (filled accent, disabled while
-///     the buffer is blank) or, while busy, Stop (danger). Both `sm`, and on one
-///     line all three controls are the same height (`chrome_control_height`) and
-///     share a top and a bottom edge; once the entry grows the two buttons stay
-///     on the bottom edge beside the entry's last line.
-///   - Below: a muted mono hint row — "enter send · shift+enter newline · esc stop".
-///   - Container: `surface_1` fill, `border_strong` border that turns accent while
-///     the entry has focus, round(radius_md) corners. Border plus padding is one
-///     `space_sm` on every side, so a single-line composer is exactly
-///     `chrome_control_height + 2·space_sm` — 44 logical px, a whole number of
-///     physical pixels at 1.0, 1.75 and 2.0. See `composerMetrics`.
+///   - Control row: attach (a ghost paperclip icon button, tooltip "Attach
+///     files") on the left, then an optional toggle chip (`.toggle(label, on)`:
+///     ghost while off, the tonal accent while on, reporting `toggle_clicked`);
+///     then, on the right, an optional dim model pill (the
+///     `.modelLabel` text and a chevron, reporting `model_clicked` and its rect
+///     as `model_anchor`) and ONE round send button: a circle in the solid
+///     accent with an up arrow, dimmed and inert while the buffer is blank,
+///     which while `busy` is the round stop button (a square). Its tooltip is the
+///     key hint (`hint_text`); there is no hint row under the card.
+///   - Card: `surface_2` fill, `border_subtle` border that turns accent while the
+///     entry has focus, `radius_lg` corners. Border plus padding is one
+///     `space_sm` on every side and the entry and the row are `space_2xs`
+///     apart, so a single-line composer is `2·chrome_control_height + space_2xs
+///     + 2·space_sm` — 76 logical px, whole physical pixels at 1.0, 1.75 and
+///     2.0. See `composerMetrics`.
 ///
 /// Usage:
 ///   const result = ds.chat.composer(@src(), &buffer).busy(agent_running).draw();
 ///   if (result.submitted) send(std.mem.sliceTo(&buffer, 0));
 ///   if (result.interrupted) stop();
-///   _ = ds.chat.composer(@src(), &buffer).placeholder("Describe the change…").draw();
+///   const picked = ds.chat.composer(@src(), &buffer)
+///       .placeholder("Ask anything… (@ files, / commands)")
+///       .modelLabel("Opus 4.1")
+///       .toggle("Plan first", plan_first)
+///       .tag("chat.composer").attachTag("chat.attach").sendTag("chat.send").modelTag("chat.model")
+///       .draw();
+///   if (picked.model_clicked) picker_open = !picker_open;
+///   if (picked.toggle_clicked) plan_first = !plan_first;
+///   if (picked.model_anchor) |anchor| picker_anchor = anchor;
 const std = @import("std");
 const dvui = @import("dvui");
 const ds = @import("../../ds.zig");
 const tokens = @import("../../tokens.zig");
+const anim = @import("../../anim/anim.zig");
+const pixels = @import("../../helpers/pixels.zig");
 
 /// What the composer reported this frame.
 pub const ComposerResult = struct {
-    /// Enter was pressed with a non-empty buffer (or Send clicked). The caller reads
-    /// the buffer, sends it, and clears it.
+    /// Enter was pressed with a non-empty buffer (or send clicked). The caller
+    /// reads the buffer, sends it, and clears it.
     submitted: bool = false,
-    /// Esc was pressed or Stop clicked while `busy`.
+    /// Esc was pressed or stop clicked while `busy`.
     interrupted: bool = false,
     /// The attach (paperclip) button was clicked.
     attach_clicked: bool = false,
+    /// The model pill was clicked (drawn only with `.modelLabel`).
+    model_clicked: bool = false,
+    /// The toggle chip was clicked (drawn only with `.toggle`).
+    toggle_clicked: bool = false,
+    /// Where the model pill is this frame, in window logical coordinates: the
+    /// anchor a picker opens from (`ds.popover(…).anchor`,
+    /// `ds.chat.agentPicker`). Null without `.modelLabel`.
+    model_anchor: ?dvui.Rect.Natural = null,
 };
+
+/// Build a composer over `buffer` (zero-terminated text, edited in place).
+///
+///   _ = ds.chat.composer(@src(), &buffer).placeholder("Describe the change…").draw();
 pub fn composer(src: std.builtin.SourceLocation, buffer: []u8) Composer {
     return .{ .src = src, .buffer = buffer };
 }
@@ -44,35 +73,108 @@ pub fn composer(src: std.builtin.SourceLocation, buffer: []u8) Composer {
 pub const Composer = struct {
     src: std.builtin.SourceLocation,
     buffer: []u8,
-    placeholder_text: []const u8 = "Ask for anything...",
+    placeholder_text: []const u8 = "Ask anything…",
     is_busy: bool = false,
+    model_label: ?[]const u8 = null,
     tag_val: ?[]const u8 = null,
+    attach_tag: ?[]const u8 = null,
+    send_tag: ?[]const u8 = null,
+    model_tag: ?[]const u8 = null,
+    toggle_label: ?[]const u8 = null,
+    toggle_on: bool = false,
+    toggle_tag: ?[]const u8 = null,
     id_extra: usize = 0,
 
     /// Placeholder shown when the buffer is empty.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).placeholder("Ask anything… (@ files, / commands)")
     pub fn placeholder(self: Composer, val: []const u8) Composer {
         var copy = self;
         copy.placeholder_text = val;
         return copy;
     }
 
-    /// Agent is running: show Stop instead of Send; Esc interrupts.
+    /// Agent is running: the send button is the stop button; Esc interrupts.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).busy(agent_running)
     pub fn busy(self: Composer, val: bool) Composer {
         var copy = self;
         copy.is_busy = val;
         return copy;
     }
 
+    /// Show the dim model pill left of send, with this text and a chevron.
+    /// Clicking it reports `model_clicked`; it is not drawn unless set.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).modelLabel("Opus 4.1")
+    pub fn modelLabel(self: Composer, text: []const u8) Composer {
+        var copy = self;
+        copy.model_label = text;
+        return copy;
+    }
+
     /// Name the composer's *text entry* for tests and UI automation
     /// (`dvui.tagGet`). The entry rather than the frame, because the entry is
     /// the thing a driver clicks to focus and the thing a test measures.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).tag("chat.composer")
     pub fn tag(self: Composer, name: []const u8) Composer {
         var copy = self;
         copy.tag_val = name;
         return copy;
     }
 
+    /// Name the attach button, so a test can click it by tag.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).attachTag("chat.attach")
+    pub fn attachTag(self: Composer, name: []const u8) Composer {
+        var copy = self;
+        copy.attach_tag = name;
+        return copy;
+    }
+
+    /// Name the round send button (the stop button while busy).
+    ///
+    ///   ds.chat.composer(@src(), &buffer).sendTag("chat.send")
+    pub fn sendTag(self: Composer, name: []const u8) Composer {
+        var copy = self;
+        copy.send_tag = name;
+        return copy;
+    }
+
+    /// Name the model pill (drawn only with `.modelLabel`).
+    ///
+    ///   ds.chat.composer(@src(), &buffer).modelLabel("Opus 4.1").modelTag("chat.model")
+    pub fn modelTag(self: Composer, name: []const u8) Composer {
+        var copy = self;
+        copy.model_tag = name;
+        return copy;
+    }
+
+    /// Show a small toggle chip right after attach, with this label: a ghost
+    /// button while off, the tonal accent while on. Clicking it reports
+    /// `toggle_clicked`; the caller owns `on` and flips it. Not drawn unless set.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).toggle("Plan first", plan_first)
+    pub fn toggle(self: Composer, label: []const u8, on: bool) Composer {
+        var copy = self;
+        copy.toggle_label = label;
+        copy.toggle_on = on;
+        return copy;
+    }
+
+    /// Name the toggle chip (drawn only with `.toggle`).
+    ///
+    ///   ds.chat.composer(@src(), &buffer).toggle("Plan first", on).toggleTag("chat.plan")
+    pub fn toggleTag(self: Composer, name: []const u8) Composer {
+        var copy = self;
+        copy.toggle_tag = name;
+        return copy;
+    }
+
     /// Disambiguate identity when used in a loop / list.
+    ///
+    ///   ds.chat.composer(@src(), &buffers[index]).idExtra(index)
     pub fn idExtra(self: Composer, val: usize) Composer {
         var copy = self;
         copy.id_extra = val;
@@ -82,6 +184,7 @@ pub const Composer = struct {
     /// Draw the widget and report what happened this frame.
     pub fn draw(self: Composer) ComposerResult {
         const theme = tokens.current;
+        const metrics = composerMetrics(ds.pixelScale());
         var result: ComposerResult = .{};
 
         // Focus is read from the previous frame (the border is painted before the
@@ -89,48 +192,73 @@ pub const Composer = struct {
         const focus_key = self.identity();
         const was_focused = dvui.dataGetPtrDefault(null, focus_key, "_ds_focused", bool, false);
 
-        var column = dvui.box(self.src, .{ .dir = .vertical, .gap = theme.space_2xs }, .{
+        var outer = dvui.box(self.src, .{ .dir = .vertical }, .{
             .id_extra = self.id_extra,
             .expand = .horizontal,
+            .margin = dvui.Rect.all(0),
+            .padding = dvui.Rect.all(0),
         });
-        defer column.deinit();
+        defer outer.deinit();
+
+        var frame = dvui.box(@src(), .{ .dir = .vertical, .gap = metrics.row_gap }, frameOpts(was_focused.*));
+        defer frame.deinit();
+
+        const entry = self.drawEntry();
+        was_focused.* = entry.focused;
+        if (entry.enter_pressed and !isBlank(entry.text)) result.submitted = true;
+        if (entry.escape_pressed) result.interrupted = true;
+
+        var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_2xs }, .{
+            .expand = .horizontal,
+            .margin = dvui.Rect.all(0),
+            .padding = dvui.Rect.all(0),
+        });
+        defer row.deinit();
 
         {
-            var frame = dvui.box(@src(), .{ .dir = .vertical }, frameOpts(was_focused.*));
-            defer frame.deinit();
-
-            var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, .{ .expand = .horizontal });
-            defer row.deinit();
-
-            // `gravity_y = 1` instead of a spacer above each button: on one line
-            // the row is exactly one control tall, so gravity is a no-op and the
-            // three controls share a top *and* a bottom edge; once the entry
-            // grows, the same gravity keeps the buttons beside its last line.
-            // The spacers this replaces are what made the tops ragged — each
-            // control fell to the bottom from a different height.
-            result.attach_clicked = ds.iconButton(@src(), "paperclip", ds.icons.paperclip)
-                .variant(.ghost)
-                .size(.sm)
-                .gravityY(1.0)
-                .draw();
-
-            const entry = self.drawEntry();
-            was_focused.* = entry.focused;
-            if (entry.enter_pressed and !isBlank(entry.text)) result.submitted = true;
-            if (entry.escape_pressed) result.interrupted = true;
-
-            if (self.is_busy) {
-                if (ds.button(@src(), "Stop").variant(.danger).size(.sm).icon("square", ds.icons.square).iconFirst().gravityY(1.0).draw()) {
-                    result.interrupted = true;
-                }
-            } else {
-                if (ds.button(@src(), "Send").variant(.filled).size(.sm).icon("send", ds.icons.send).disabled(isBlank(entry.text)).gravityY(1.0).draw()) {
-                    result.submitted = true;
-                }
-            }
+            // A box around the button holds its rect for the tooltip; an icon
+            // button hands no widget back.
+            var holder = dvui.box(@src(), .{}, holderOpts());
+            defer holder.deinit();
+            var attach = ds.iconButton(@src(), "paperclip", ds.icons.paperclip).variant(.ghost).size(.sm);
+            if (self.attach_tag) |name| attach = attach.tag(name);
+            result.attach_clicked = attach.draw();
+            ds.tooltip(@src(), holder.data().rectScale().r).text(attach_tooltip).draw();
         }
 
-        dvui.labelNoFmt(@src(), hint_text, .{}, hintOpts(hintFont()));
+        if (self.toggle_label) |text| {
+            const colors = toggleColors(self.toggle_on);
+            var chip = ds.button(@src(), text)
+                .variant(.ghost)
+                .size(.sm)
+                .textColor(colors.text)
+                .fillColor(colors.fill)
+                .fillHover(colors.fill_hover)
+                .fillPress(colors.fill_press);
+            if (self.toggle_tag) |name| chip = chip.tag(name);
+            result.toggle_clicked = chip.draw();
+        }
+
+        _ = dvui.spacer(@src(), .{ .expand = .horizontal });
+
+        if (self.model_label) |text| {
+            var holder = dvui.box(@src(), .{}, holderOpts());
+            defer holder.deinit();
+            var pill = ds.button(@src(), text)
+                .variant(.ghost)
+                .size(.sm)
+                .icon("chevron-down", ds.icons.chevron_down)
+                .textColor(theme.text_muted);
+            if (self.model_tag) |name| pill = pill.tag(name);
+            result.model_clicked = pill.draw();
+            result.model_anchor = .cast(dvui.windowRectScale().rectFromPhysical(holder.data().rectScale().r));
+        }
+
+        if (self.is_busy) {
+            if (drawRound(.stop, true, self.send_tag)) result.interrupted = true;
+        } else {
+            if (drawRound(.send, !isBlank(entry.text), self.send_tag)) result.submitted = true;
+        }
         return result;
     }
 
@@ -207,6 +335,119 @@ pub const Composer = struct {
     }
 };
 
+/// Which face the round button wears.
+const RoundKind = enum { send, stop };
+
+/// The round send (or stop) button: a circle one control tall, its glyph
+/// centred on whole physical pixels. Disabled, it keeps its place and its
+/// tooltip but takes no clicks and shows no hover.
+fn drawRound(kind: RoundKind, enabled: bool, tag_name: ?[]const u8) bool {
+    const round = sendMetrics(ds.pixelScale());
+    const colors = sendColors(enabled);
+
+    var button: dvui.ButtonWidget = undefined;
+    button.init(@src(), .{ .draw_focus = ds.focusVisible() }, .{
+        // A different id for each face, so the stop button does not inherit the
+        // send button's animated fill (or its hover) on the frame it appears.
+        .id_extra = @backingInt(kind),
+        .tag = tag_name,
+        .corners = dvui.CornerRect.round(round.outer / 2),
+        .margin = dvui.Rect.all(0),
+        .padding = dvui.Rect.all(round.inset),
+        .min_size_content = .{ .w = round.content, .h = round.content },
+        .max_size_content = .{ .w = round.content, .h = round.content },
+        .color_fill = .{ .color = colors.fill },
+        .color_fill_hover = .{ .color = colors.fill_hover },
+        .color_fill_press = .{ .color = colors.fill_press },
+    });
+    defer button.deinit();
+    defer button.drawFocus();
+    if (enabled) button.processEvents();
+
+    const target = if (!enabled)
+        colors.fill
+    else if (dvui.captured(button.data().id))
+        colors.fill_press
+    else if (button.hover)
+        colors.fill_hover
+    else
+        colors.fill;
+    const fill = anim.color(button.data().id, "fill", target, .{});
+    button.data().borderAndBackground(.{ .fill_color = .{ .color = fill } });
+
+    const glyph_source = switch (kind) {
+        .send => ds.Source.namedIcon("arrow-up", ds.icons.arrow_up),
+        .stop => ds.Source.namedIcon("square", ds.icons.square),
+    };
+    if (glyph_source.resolveToTvg()) |resolved| {
+        dvui.icon(@src(), resolved.name, resolved.bytes, .{
+            .fill_color = .{ .color = colors.glyph },
+            .stroke_color = .{ .color = colors.glyph },
+        }, .{
+            .gravity_x = 0.5,
+            .gravity_y = 0.5,
+            .min_size_content = .{ .w = round.content, .h = round.content },
+        });
+    }
+
+    ds.tooltip(@src(), button.data().rectScale().r).text(hint_text).draw();
+    return enabled and button.clicked();
+}
+
+/// The round send button's geometry: a circle `chrome_control_height` across,
+/// its glyph `icon_button_ratio` of that, inset and glyph on whole physical
+/// pixels (`pixels.squareMetrics`).
+pub fn sendMetrics(scale: f32) ds.Square {
+    const theme = tokens.current;
+    return pixels.squareMetrics(theme.chrome_control_height, theme.chrome_control_height * theme.icon_button_ratio, scale);
+}
+
+/// The four colours the round button is painted with.
+pub const SendColors = struct { fill: dvui.Color, fill_hover: dvui.Color, fill_press: dvui.Color, glyph: dvui.Color };
+
+/// Solid accent with dark ink (as `button(.filled)`) when it can be pressed;
+/// the filled variant's disabled pair, with no hover, when the buffer is blank.
+pub fn sendColors(enabled: bool) SendColors {
+    const theme = tokens.current;
+    if (!enabled) {
+        const off = ds.buttonDisabledColors(.filled);
+        return .{ .fill = off.fill, .fill_hover = off.fill, .fill_press = off.fill, .glyph = off.label };
+    }
+    return .{
+        .fill = theme.accent,
+        .fill_hover = theme.accentHover(),
+        .fill_press = theme.accentPressed(),
+        .glyph = theme.surface_0,
+    };
+}
+
+/// The toggle chip's paint: the ghost button's while off (no fill, muted
+/// text, the ghost hover wash), the tonal accent while on.
+pub const ToggleColors = struct { fill: dvui.Color, fill_hover: dvui.Color, fill_press: dvui.Color, text: dvui.Color };
+
+/// The toggle chip's colours for `on`.
+pub fn toggleColors(on: bool) ToggleColors {
+    const theme = tokens.current;
+    if (on) return .{
+        .fill = theme.accentSoft(),
+        .fill_hover = theme.accentSoftHover(),
+        .fill_press = theme.accentSoftHover(),
+        .text = theme.accentOnSoft(),
+    };
+    return .{
+        .fill = .transparent,
+        .fill_hover = ds.alpha(.white, theme.opacity_ghost_hover),
+        .fill_press = ds.alpha(.white, theme.opacity_ghost_press),
+        .text = theme.text_muted,
+    };
+}
+
+/// A bare box around one control, no inset of its own, so its rect is the
+/// control's.
+fn holderOpts() dvui.Options {
+    return .{ .margin = dvui.Rect.all(0), .padding = dvui.Rect.all(0), .background = false };
+}
+
 /// What a key press means to the composer.
 pub const KeyIntent = enum { none, submit, newline, interrupt };
 
@@ -229,7 +470,10 @@ pub const min_rows: f32 = 1;
 pub const max_rows: f32 = 8;
 /// Natural entry width in "M"s, matching the DS text inputs; `expand` fills wider rows.
 const natural_width_m: f32 = 14;
-pub const hint_text = "enter send · shift+enter newline · esc stop";
+/// The keys, as the send button's tooltip says them.
+pub const hint_text = "Enter to send · Shift+Enter for a new line · Esc to stop";
+/// The attach button's tooltip.
+pub const attach_tooltip = "Attach files";
 
 /// Everything the composer's height is made of, in logical px, each already
 /// rounded to a whole number of physical pixels at `scale`.
@@ -239,7 +483,7 @@ pub const hint_text = "enter send · shift+enter newline · esc stop";
 /// physical at 175 % — and an entry padded by a half pixel is an entry whose
 /// text sits half a pixel off centre and whose box is half a pixel off the grid.
 pub const Metrics = struct {
-    /// Every control in the row is this tall.
+    /// Every control in the row is this tall, and so is the entry's first line.
     control_height: f32,
     /// The frame's padding inside its border.
     frame_padding: f32,
@@ -250,6 +494,8 @@ pub const Metrics = struct {
     entry_padding_y: f32,
     /// The entry's content height for one row — what each further line adds.
     entry_row: f32,
+    /// Between the entry and the control row under it.
+    row_gap: f32,
     /// A composer holding one line, outer height.
     single_line_height: f32,
 };
@@ -261,14 +507,18 @@ pub fn composerFont() dvui.Font {
     return ds.font(tokens.current.font_size_md);
 }
 
+/// The composer's geometry at `scale` (see `Metrics`).
+///
+///   const height = ds.chat.composerMetrics(ds.pixelScale()).single_line_height; // 76
 pub fn composerMetrics(scale: f32) Metrics {
     const theme = tokens.current;
     const control = ds.snapPx(theme.chrome_control_height, scale);
     const border = ds.borderPx(theme.border_width, scale);
     // `space_sm` is the *outer* inset — border plus padding — so the frame comes
-    // out at control + 2·space_sm however thick the border is at this scale.
+    // out at the same height however thick the border is at this scale.
     const inset = ds.snapPx(theme.space_sm, scale);
     const padding = @max(0, inset - border);
+    const gap = ds.snapPx(theme.space_2xs, scale);
     const line = lineBox(scale);
     const padding_y = ds.snapPx(@max(0, (control - line) / 2), scale);
     return .{
@@ -280,7 +530,8 @@ pub fn composerMetrics(scale: f32) Metrics {
         // leaves nothing over, so the entry's outer height is *exactly* the
         // control height rather than a rounding away from it.
         .entry_row = @max(0, control - 2 * padding_y),
-        .single_line_height = control + 2 * (padding + border),
+        .row_gap = gap,
+        .single_line_height = 2 * control + gap + 2 * (padding + border),
     };
 }
 
@@ -303,24 +554,25 @@ fn lineBox(scale: f32) f32 {
     return ds.snapPx(composerFont().lineHeight(), scale);
 }
 
-/// The container: `surface_1`, a strong border that turns accent while focused.
+/// The card: `surface_2`, a subtle border that turns accent while focused,
+/// `radius_lg` corners.
 pub fn frameOpts(focused: bool) dvui.Options {
     const theme = tokens.current;
     const metrics = composerMetrics(ds.pixelScale());
     return .{
         .expand = .horizontal,
         .background = true,
-        .color_fill = .{ .color = theme.surface_1 },
-        .color_border = .{ .color = if (focused) theme.accent.opacity(0.6) else theme.border_strong },
+        .color_fill = .{ .color = theme.surface_2 },
+        .color_border = .{ .color = if (focused) theme.accent.opacity(0.6) else theme.border_subtle },
         .border = dvui.Rect.all(metrics.border),
-        .corners = dvui.CornerRect.round(theme.radius_md),
+        .corners = dvui.CornerRect.round(theme.radius_lg),
         .padding = dvui.Rect.all(metrics.frame_padding),
         .margin = dvui.Rect.all(0),
     };
 }
 
 /// The box around the entry: pins the entry's min width (a wrapped entry reports
-/// its unwrapped width otherwise) while `expand` fills the row; height is free.
+/// its unwrapped width otherwise) while `expand` fills the card; height is free.
 pub fn wrapOpts(natural_width: f32) dvui.Options {
     return .{
         .expand = .horizontal,
@@ -332,8 +584,9 @@ pub fn wrapOpts(natural_width: f32) dvui.Options {
 }
 
 /// The bare multi-line entry: no chrome of its own, one to eight rows tall, and
-/// on one row exactly `chrome_control_height` from top to bottom so it matches
-/// the buttons either side of it instead of towering over them.
+/// on one row exactly `chrome_control_height` from top to bottom, like the row
+/// of controls under it. Its text starts `space_xs` in from the card's padding,
+/// about where the paperclip's glyph starts below it.
 pub fn entryOpts(font: dvui.Font, metrics: Metrics) dvui.Options {
     const theme = tokens.current;
     return .{
@@ -341,7 +594,7 @@ pub fn entryOpts(font: dvui.Font, metrics: Metrics) dvui.Options {
         .background = false,
         .border = dvui.Rect.all(0),
         .margin = dvui.Rect.all(0),
-        .padding = ds.paddingXY(theme.space_2xs, metrics.entry_padding_y),
+        .padding = ds.paddingXY(theme.space_xs, metrics.entry_padding_y),
         .color_text = .{ .color = theme.text_primary },
         .font = font,
         .min_size_content = .{ .w = 0, .h = metrics.entry_row * min_rows },
@@ -350,32 +603,6 @@ pub fn entryOpts(font: dvui.Font, metrics: Metrics) dvui.Options {
             .h = metrics.entry_row + (max_rows - 1) * lineBoxOf(font),
         },
     };
-}
-
-/// The key hint under the box: a muted mono key hint (`font_size_xs`), its own
-/// line box pinned to a whole number of physical pixels and indented to the
-/// frame's inner edge on the left only — nothing stands to its right, and the
-/// 8 px there cut its last words off in a 293 px chat column.
-pub fn hintOpts(font: dvui.Font) dvui.Options {
-    const theme = tokens.current;
-    const scale = ds.pixelScale();
-    const line = if (dvui.current_window == null)
-        ds.snapPx(@as(f32, @floatFromInt(theme.font_size_xs)) * 1.3, scale)
-    else
-        ds.snapPx(font.textHeight(), scale);
-    return .{
-        .font = font,
-        .color_text = .{ .color = theme.text_muted },
-        .padding = .{ .x = theme.space_sm, .y = 0, .w = 0, .h = 0 },
-        .margin = dvui.Rect.all(0),
-        .min_size_content = .{ .w = 0, .h = line },
-        .max_size_content = .height(line),
-    };
-}
-
-/// The key hint's font: Geist Mono at the type scale's key-hint step.
-pub fn hintFont() dvui.Font {
-    return ds.fontMono(tokens.current.font_size_xs);
 }
 
 test {

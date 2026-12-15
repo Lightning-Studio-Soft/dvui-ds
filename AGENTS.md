@@ -620,12 +620,13 @@ strip line up instead of each picking its own number: `chrome_titlebar_height`
 `chrome_pill_height` 24.
 
 **`chrome_control_height` (28) is the one that governs a control *row*.** Every
-control on one line takes it — a composer's attach button, its text entry and
-its Send button; a toolbar's buttons and its readouts — so they share a top and
-a bottom edge without anyone padding anything by hand. A container built around
-such a row is that height plus one `space_sm` of inset (border *plus* padding)
-on each side: `ds.chat.composer` is 28 + 16 = **44 logical px** on one line, and
-whole physical pixels at 1.0, 1.75 and 2.0.
+control on one line takes it — a composer's attach button, its model pill and
+its round Send button; a toolbar's buttons and its readouts — so they share a top
+and a bottom edge without anyone padding anything by hand. A container built
+around such rows is their heights plus one `space_sm` of inset (border *plus*
+padding) on each side: `ds.chat.composer` is a card of two rows, the entry's line
+(28) over the control row (28) with `space_2xs` between them, so 28 + 4 + 28 + 16
+= **76 logical px** on one line, and whole physical pixels at 1.0, 1.75 and 2.0.
 
 The composer is what named the rule. It used to be 50.50 px tall for one line of
 text, holding three controls of three different heights — 28.00, 32.50, 26.11 —
@@ -633,10 +634,10 @@ each dropped to the bottom by a spacer, so their tops were ragged. That is what
 "too tall and not uniform" looks like, and it is what a row with no agreed height
 always looks like eventually.
 
-Growth is the other half: when the entry runs to several lines the buttons take
-`gravity_y = 1` and stay on the bottom edge beside its last line. A spacer above
-each one does the same thing on paper and none of it on one line, because each
-control starts falling from a different height.
+Growth is the other half: when the entry runs to several lines the control row
+stays the card's last row, so its buttons stay on the bottom edge under the last
+line. A spacer above each one does the same thing on paper and none of it on one
+line, because each control starts falling from a different height.
 
 ### Icons in buttons
 

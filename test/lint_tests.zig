@@ -229,6 +229,19 @@ test "the composer's rows are on the grid and snapped" {
     try expectClean(.{ .w = 420, .h = 160 }, "composer.zig", Local.frame);
 }
 
+test "the composer's control row with a model pill and the stop button is on the grid" {
+    const Local = struct {
+        var buffer: [128]u8 = @splat(0);
+        fn frame() !dvui.App.Result {
+            var background = page(@src());
+            defer background.deinit();
+            _ = ds.chat.composer(@src(), &buffer).modelLabel("Opus 4.1").busy(true).draw();
+            return .ok;
+        }
+    };
+    try expectClean(.{ .w = 420, .h = 160 }, "composer.zig", Local.frame);
+}
+
 test "a plan card's action row shares a centre line, a column and the grid" {
     const Local = struct {
         fn frame() !dvui.App.Result {

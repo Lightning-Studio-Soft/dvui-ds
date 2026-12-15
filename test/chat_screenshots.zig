@@ -209,14 +209,18 @@ test "chat composer" {
             defer bg.deinit();
             var col = chatColumn(@src());
             defer col.deinit();
-            _ = ds.chat.composer(@src(), &composer_buffer).draw();
-            _ = ds.chat.composer(@src(), &busy_buffer).busy(true).idExtra(1).draw();
+            _ = ds.chat.composer(@src(), &composer_buffer).toggle("Plan first", true).modelLabel("Opus 4.1").sendTag("shot.send").draw();
+            _ = ds.chat.composer(@src(), &busy_buffer).busy(true).toggle("Plan first", false).modelLabel("Opus 4.1").idExtra(1).draw();
             return .ok;
+        }
+        /// Hover the send button long enough for its tooltip (the keys) to show.
+        fn hoverSend() anyerror!void {
+            try dvui.testing.moveTo("shot.send");
         }
     };
     const draft = "make the ball red and\nhave it bounce";
     @memcpy(composer_buffer[0..draft.len], draft);
-    try shots.capture("chat_composer.png", 420, 210, Local.frame);
+    try shots.captureDriven("chat_composer.png", 420, 250, 2.0, Local.frame, Local.hoverSend);
 }
 
 // The composer's five states, from the same page the storybook runs, at the two
@@ -230,9 +234,9 @@ fn focusLastComposer() anyerror!void {
 }
 
 test "composer states at scale 1.0" {
-    try shots.captureDriven("composer_states_1x.png", 470, 660, 1.0, composer_demo.frame, focusLastComposer);
+    try shots.captureDriven("composer_states_1x.png", 470, 700, 1.0, composer_demo.frame, focusLastComposer);
 }
 
 test "composer states at scale 1.75" {
-    try shots.captureDriven("composer_states_175x.png", 470, 660, 1.75, composer_demo.frame, focusLastComposer);
+    try shots.captureDriven("composer_states_175x.png", 470, 700, 1.75, composer_demo.frame, focusLastComposer);
 }

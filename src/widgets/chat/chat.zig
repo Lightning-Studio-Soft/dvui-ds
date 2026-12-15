@@ -28,6 +28,9 @@ pub const composerFont = @import("composer.zig").composerFont;
 pub const ComposerMetrics = @import("composer.zig").Metrics;
 pub const Composer = @import("composer.zig").Composer;
 pub const ComposerResult = @import("composer.zig").ComposerResult;
+/// The round send button's geometry and paint (`ds.chat.composer`).
+pub const composerSendMetrics = @import("composer.zig").sendMetrics;
+pub const composerSendColors = @import("composer.zig").sendColors;
 
 pub const toolCard = @import("tool_card.zig").toolCard;
 pub const ToolCard = @import("tool_card.zig").ToolCard;
