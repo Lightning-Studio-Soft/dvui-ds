@@ -6,8 +6,8 @@
 
     .dependencies = .{
         .dvui = .{
-            .url = "git+https://github.com/Lightning-Studio-Soft/dvui.git#2f5f5a6e205b2acdbb2b6d64813e13001853cb85",
-            .hash = "dvui-0.5.0-dev-AQFJma5RDwH1gIqivmNBCaeEcGN_62QAzynH-2Y66WYU",
+            .url = "git+https://github.com/Lightning-Studio-Soft/dvui.git#4c3ca99cb99751c1910fb830cecfaa8e23df2b5a",
+            .hash = "dvui-0.5.0-dev-AQFJmWl1DwGMCgiB0HMDlA2a947gw3qkAXvKkB9vpSJ5",
         },
         .sdl3 = .{
             .url = "git+https://github.com/Lightning-Studio-Soft/zig-sdl3.git#6c64c06c235d7fcdaa94bd290ed8a1ba13143b07",
