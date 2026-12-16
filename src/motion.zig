@@ -2,7 +2,29 @@
 ///
 /// Duration tokens, easing curves, and named spring presets for consistent
 /// animation across all DS widgets.
+///
+/// **Reduced motion.** One switch stills every animation: dvui's own
+/// `dvui.reduce_motion`, so dvui's widgets (menus, hover washes) and the design
+/// system's (`anim.float`, `anim.color`, `anim.presence`) agree. Under it a
+/// change shows its final state on the first frame it is asked for, and asks
+/// for no further frames. An app sets it from its own preference
+/// (`setReduced`); it is a process global, so a test that sets it puts it back.
 const std = @import("std");
+const dvui = @import("dvui");
+
+/// True when every animation is still: a change shows at once, at its end.
+pub fn reduced() bool {
+    return dvui.reduce_motion;
+}
+
+/// Still (true) or move (false) every animation from the next call on.
+pub fn setReduced(value: bool) void {
+    dvui.reduce_motion = value;
+}
+
+/// How far a panel coming in rises into place, in logical px (and sinks going
+/// out). Small: the movement says "arrived", the fade does the rest.
+pub const rise: f32 = 8;
 
 // ─── Duration Tokens (microseconds for dvui.Animation) ─────────────────────
 

@@ -190,6 +190,9 @@ pub const Theme = @import("tokens.zig").Theme;
 pub const tokens = @import("tokens.zig");
 pub const motion = @import("motion.zig");
 pub const anim = @import("anim/anim.zig");
+/// Draw something coming or going (`anim.presence`): faded, risen into place,
+/// inert on its way out. See `anim/appear.zig`.
+pub const appear = anim.appear;
 
 // ─── Platform ────────────────────────────────────────────────────────────────
 pub const runner = @import("platform/runner.zig");

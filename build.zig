@@ -253,6 +253,18 @@ pub fn build(b: *std.Build) void {
     const popover_tests = b.addTest(.{ .root_module = popover_mod });
     test_step.dependOn(&b.addRunArtifact(popover_tests).step);
 
+    // Motion frame by frame at 60 Hz: in, out, reversed, reduced, inert going
+    // out, and no frame asked for when still.
+    const motion_mod = b.createModule(.{
+        .root_source_file = b.path("test/motion_tests.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    motion_mod.addImport("dvui", dvui_testing_mod);
+    motion_mod.addImport("dvui_ds", ds_testing_mod);
+    const motion_tests = b.addTest(.{ .root_module = motion_mod });
+    test_step.dependOn(&b.addRunArtifact(motion_tests).step);
+
     // `ds.chat.agentPicker` driven by the tags a host's tests press.
     const agent_picker_mod = b.createModule(.{
         .root_source_file = b.path("test/agent_picker_layout_tests.zig"),
