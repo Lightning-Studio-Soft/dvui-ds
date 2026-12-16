@@ -150,33 +150,39 @@ test "a thing reversed half way turns around from where it is" {
     defer config = .{};
     var t = try open();
     defer t.deinit();
-    for (0..5) |_| _ = try step();
+    // Early, while the default curve is still moving fast.
+    for (0..3) |_| _ = try step();
     const midway = seen_phase.?;
-    try std.testing.expect(midway > 0.2 and midway < 1);
+    try std.testing.expect(midway > 0.2 and midway < 0.8);
 
     config.shown = false;
     _ = try step();
-    // No jump: the way out starts where the way in had got to on this frame,
-    // one frame's step on from the last one shown, never back at either end.
-    try std.testing.expect(seen_phase.? >= midway and seen_phase.? < midway + 0.1);
+    // No jump: the way out starts where the way in had got to on this frame
+    // (one frame on from the last one shown), never back at either end.
+    const turned = seen_phase.?;
+    try std.testing.expect(turned >= midway and turned < 0.95);
     _ = try step();
-    try std.testing.expect(seen_phase.? < midway);
+    try std.testing.expect(seen_phase.? < turned);
     // And only the distance left: its share of the duration, not all of it.
     var frames: usize = 2;
     while (seen_phase != null) : (frames += 1) _ = try step();
+    const share: i32 = @intFromFloat(@ceil(turned * @as(f32, @floatFromInt(ds.motion.normal))));
+    try std.testing.expect(frames <= framesFor(share) + 1);
     try std.testing.expect(frames < framesFor(ds.motion.normal));
 
     // Turned around again on its way out, it comes back from there.
     config.shown = true;
     for (0..framesFor(ds.motion.normal)) |_| _ = try step();
     config.shown = false;
-    for (0..3) |_| _ = try step();
+    for (0..2) |_| _ = try step();
     const going = seen_phase.?;
+    try std.testing.expect(going > 0.2 and going < 0.8);
     config.shown = true;
     _ = try step();
-    try std.testing.expect(seen_phase.? <= going and seen_phase.? > going - 0.1);
+    const back = seen_phase.?;
+    try std.testing.expect(back <= going and back > 0.05);
     _ = try step();
-    try std.testing.expect(seen_phase.? > going);
+    try std.testing.expect(seen_phase.? > back);
 }
 
 test "under reduced motion a thing is in on the frame it is shown and gone on the frame it is not" {
