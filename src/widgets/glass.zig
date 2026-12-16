@@ -54,6 +54,7 @@ const dvui = @import("dvui");
 const ds = @import("../ds.zig");
 const tokens = @import("../tokens.zig");
 const pixels = @import("../helpers/pixels.zig");
+const appear = @import("../anim/appear.zig");
 
 /// Start a glass surface. See the file doc comment for the bracket.
 pub fn glass(src: std.builtin.SourceLocation) Glass {
@@ -314,7 +315,10 @@ pub const Glass = struct {
         if (self.panel_rect) |requested| {
             const panel = snapRect(requested, scale);
             const window = dvui.widgetAlloc(dvui.FloatingWidget);
-            window.init(self.src, .{}, .{ .rect = panel, .id_extra = self.id_extra });
+            // A panel on its way out (`ds.appear`) lets the mouse through to
+            // what is under it and gives the keyboard back.
+            window.init(self.src, .{ .mouse_events = !appear.inert() }, .{ .rect = panel, .id_extra = self.id_extra });
+            appear.releaseFocus(window.data().id, window.prev_windowInfo.id);
             floater = window;
 
             // Draw the cached blur ourselves rather than via `BlurBackdrop.draw`,

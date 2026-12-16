@@ -660,6 +660,19 @@ surface, so a card, a dialog and a popover agree. Glass casts no shadow: over a
 live view a cast shadow on a translucent panel is physically wrong and reads as
 dirt — the blur and the hairline are the separation.
 
+### Motion
+
+Durations are `motion.fast` (100 ms: menus, pills, popovers), `normal` (200 ms:
+sheets, pages) and `slow` (300 ms), eased with `motion.default`. A panel that
+comes and goes asks `anim.presence` each frame and draws while it answers,
+inside `ds.appear`: it fades, rises `motion.rise` (8 px, whole physical pixels)
+into place, turns around from where it is, and on its way out is inert — its
+glass and popovers take no mouse and give the keyboard back — so a click behind
+it lands on the frame it happens. Nothing calls `dvui.refresh` once still.
+**`motion.reduced()`** is dvui's own `reduce_motion`: under it `presence`,
+`anim.float` and `anim.color` are at their target on the first frame, and so is
+every dvui animation. `test/motion_tests.zig` measures it on a 60 Hz clock.
+
 ### A control's height is measured, never guessed
 
 ⚠ **`dvui` sizes a single-line `TextEntryWidget` in the THEME's body font, not

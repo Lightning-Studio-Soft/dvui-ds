@@ -8,6 +8,7 @@
 const std = @import("std");
 const dvui = @import("dvui");
 const TransitionOptions = @import("options.zig").TransitionOptions;
+const motion = @import("../motion.zig");
 
 const FloatState = struct {
     from: f32 = 0,
@@ -17,6 +18,13 @@ const FloatState = struct {
 pub fn float(id: dvui.Id, key: []const u8, target: f32, opts: TransitionOptions) f32 {
     const state_key = id.update(key).update("_st");
     const anim_key_hash = id.update(key).update("_an");
+
+    // Reduced motion: the target at once, and no frame asked for. The state
+    // still follows, so motion turned back on starts from where things are.
+    if (motion.reduced()) {
+        dvui.dataSet(null, state_key, "_f", FloatState{ .from = target, .target = target });
+        return target;
+    }
 
     var state = dvui.dataGetDefault(null, state_key, "_f", FloatState, .{
         .from = target,

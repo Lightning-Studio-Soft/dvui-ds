@@ -30,6 +30,9 @@ const std = @import("std");
 const dvui = @import("dvui");
 const ds = @import("../ds.zig");
 const tokens = @import("../tokens.zig");
+const motion = @import("../motion.zig");
+const presence = @import("../anim/presence.zig").presence;
+const appear = @import("../anim/appear.zig");
 
 /// Start a popover. `@src()` is its identity; draw it only while it is open.
 ///
@@ -126,10 +129,19 @@ pub const Popover = struct {
             .w = self.width_val * content_scale,
             .h = @min(measured, self.max_height_val * content_scale),
         };
-        const placed = snapRect(popoverRect(self.anchor_rect, size, dvui.windowRect()), natural_scale);
+        // **It eases in** (`motion.fast`): a fade, and a short glide away from
+        // its anchor. Interactive from its first frame: the card is where it
+        // lands within half the rise, and a click goes to what it is drawn over.
+        const final = popoverRect(self.anchor_rect, size, dvui.windowRect());
+        const phase = if (presence(id, "appear", true, .{ .duration = motion.fast })) |p| p.phase else 1;
+        var moving = final;
+        const travel = appear.Appear.offset(phase) / 2;
+        moving.y += if (final.y < self.anchor_rect.y) travel else -travel;
+        const placed = snapRect(moving, natural_scale);
+        const previous_alpha = dvui.alpha(phase);
 
         const floating = dvui.widgetAlloc(dvui.FloatingWidget);
-        floating.init(self.src, .{}, cardOpts(natural_scale, content_scale, self.padding_val).override(.{
+        floating.init(self.src, .{ .mouse_events = !appear.inert() }, cardOpts(natural_scale, content_scale, self.padding_val).override(.{
             .rect = .cast(placed),
             .id_extra = self.id_extra,
             .tag = self.tag_val,
@@ -137,7 +149,8 @@ pub const Popover = struct {
 
         const card = floating.data().borderRectScale().r;
         const anchor_physical = dvui.windowRectScale().rectToPhysical(.cast(self.anchor_rect));
-        if (first_frame) dvui.focusSubwindow(floating.data().id, null);
+        if (first_frame and !appear.inert()) dvui.focusSubwindow(floating.data().id, null);
+        appear.releaseFocus(floating.data().id, floating.prev_windowInfo.id);
         var dismissed_now = false;
         for (dvui.events()) |*event| {
             switch (event.evt) {
@@ -168,7 +181,7 @@ pub const Popover = struct {
             .margin = dvui.Rect.all(0),
             .padding = dvui.Rect.all(0),
         });
-        return .{ .floating = floating, .body = body, .previous_clip = previous_clip, .is_dismissed = dismissed_now };
+        return .{ .floating = floating, .body = body, .previous_clip = previous_clip, .previous_alpha = previous_alpha, .is_dismissed = dismissed_now };
     }
 };
 
@@ -177,6 +190,8 @@ pub const Handle = struct {
     floating: *dvui.FloatingWidget,
     body: *dvui.BoxWidget,
     previous_clip: dvui.Rect.Physical,
+    /// The opacity before the card faded itself in; put back by `deinit`.
+    previous_alpha: f32 = 1,
     is_dismissed: bool,
 
     /// True the frame a click landed outside the card and off its anchor, or
@@ -196,6 +211,7 @@ pub const Handle = struct {
         self.body.deinit();
         dvui.clipSet(self.previous_clip);
         self.floating.deinit();
+        dvui.alphaSet(self.previous_alpha);
     }
 };
 

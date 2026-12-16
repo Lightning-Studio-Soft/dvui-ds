@@ -9,6 +9,7 @@
 const dvui = @import("dvui");
 const utils = @import("utils.zig");
 const TransitionOptions = @import("options.zig").TransitionOptions;
+const motion = @import("../motion.zig");
 
 const Color = dvui.Color;
 
@@ -20,6 +21,12 @@ const ColorState = struct {
 pub fn color(id: dvui.Id, key: []const u8, target: Color, opts: TransitionOptions) Color {
     const state_key = id.update(key).update("_st");
     const anim_key_hash = id.update(key).update("_an");
+
+    // Reduced motion: the target at once, and no frame asked for.
+    if (motion.reduced()) {
+        dvui.dataSet(null, state_key, "_c", ColorState{ .from = target, .target = target });
+        return target;
+    }
 
     var state = dvui.dataGetDefault(null, state_key, "_c", ColorState, .{
         .from = target,
