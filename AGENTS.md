@@ -28,6 +28,7 @@ src/
 │   ├── menu_item.zig   # Menu item + floatingMenu
 │   ├── toolbar.zig     # Horizontal toolbar
 │   ├── glass.zig       # Blurred-backdrop surface + glassScene (see "The Look")
+│   ├── scrim.zig       # What a sheet sits on: the glass scene frosted under a dim
 │   ├── window_frame.zig # The window's double border
 │   ├── preview_frame.zig # Frame + vignette + slots around a picture
 │   ├── chip.zig        # Square icon chip for dense strips
@@ -386,6 +387,34 @@ textured quad per panel per frame. While it *is* changing, every frame costs one
 replay of the background's render commands plus ~2·log2(radius) half-resolution
 passes — real CPU work in dvui's deferred renderer, not a GPU blit, so measure it
 against your frame budget before blurring a 4K viewport every frame.
+
+### Scrim
+
+`ds.scrim` is what a sheet or dialog sits on: the content it covers, **frosted**
+(blurred) under a dim, fading in and out with the sheet. It takes no capture of its
+own: it draws the glass scene's blurred backdrop again over its rect, so it costs
+one textured quad and one fill per frame, and nothing more while the capture is
+cached. With no capture (a scene with no `rect`, which is what reduced
+transparency gives) it is the dim alone, a little darker (`scrim_alpha_solid`
+against `scrim_alpha`). It never takes the pointer.
+
+```zig
+const scene = ds.glassScene(@src()).rect(viewport).witness(frame_no).begin();
+drawPreview();
+_ = ds.scrim(@src()).rect(viewport).scene(scene).open(sheet_open).draw(); // every frame
+if (sheet_open) drawSheet(scene); // AFTER the scrim
+scene.end();
+```
+
+⚠ **Call it every frame, open or not**, and before the sheet: it fades out after
+the sheet has gone, and a floating layer stays where it first joined dvui's
+stack, so a scrim that joined after the sheet would sit on top of it.
+⚠ **What it covers has to be opaque inside the bracket**, as for any glass: the
+blur spreads whatever is drawn over transparent pixels, so words on nothing
+frost into one even wash. Draw the page's fill inside the bracket too.
+`test/glass_render_tests.zig` pins the look: behind the frosted scrim a bar's
+edge spreads over many pixels; behind the solid one it stays within a pixel or
+two.
 
 ### Text on glass
 

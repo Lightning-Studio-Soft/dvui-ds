@@ -219,6 +219,19 @@ pub const Theme = struct {
     /// White alpha of the hairline around a glass surface (≈8 %).
     glass_border_alpha: u8 = 20,
 
+    // ── Scrim (under a sheet or a dialog) ─────────────────────────────
+    // What a sheet covers is frosted (the glass scene's capture, blurred)
+    // under a dim tint, so the sheet reads as in front and the view behind as
+    // out of play. Without a blur (reduced transparency, no render targets)
+    // the tint alone, a little darker, does the same job.
+    /// The dim's colour.
+    scrim_color: Color = .black,
+    /// Its alpha over the frosted view (≈25 %): the blur already says
+    /// "behind", so the dim only has to quieten it.
+    scrim_alpha: u8 = 64,
+    /// Its alpha with no blur under it (≈40 %): the solid scrim.
+    scrim_alpha_solid: u8 = 102,
+
     // ── Window chrome (the double border) ───────────────────────────
     // Two hairlines, not one: a near-black outer ring separates the app from
     // whatever is on the desktop behind it, and a light inner ring lifts the

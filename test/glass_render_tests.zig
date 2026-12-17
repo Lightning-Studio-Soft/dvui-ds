@@ -299,3 +299,80 @@ test "the glass hairline lands on whole physical pixels wherever the panel sits"
         }
     }
 }
+
+// ─── the scrim ───────────────────────────────────────────────────────────────
+
+/// Black and white bars behind a scrim: the frosted one softens their edges,
+/// the solid one (reduced transparency) only darkens them.
+const ScrimArms = struct {
+    const stage: dvui.Rect = .{ .x = 0, .y = 0, .w = 360, .h = 120 };
+    const bar_w: f32 = 60;
+    var solid: bool = false;
+
+    fn frame() !dvui.App.Result {
+        const scene = ds.glassScene(@src()).rect(stage).begin();
+        // The black is inside the bracket: the capture has to be opaque. The
+        // blur spreads anything drawn over transparent pixels, so bars on
+        // nothing would frost into one even white.
+        var page = dvui.box(@src(), .{}, .{ .rect = stage, .background = true, .color_fill = .{ .color = .black } });
+        for (0..3) |index| {
+            var bar = dvui.box(@src(), .{}, .{
+                .id_extra = index,
+                .rect = .{ .x = @as(f32, @floatFromInt(index)) * 2 * bar_w + bar_w, .y = 0, .w = bar_w, .h = stage.h },
+                .background = true,
+                .color_fill = .{ .color = .white },
+            });
+            bar.deinit();
+        }
+        page.deinit();
+        _ = ds.scrim(@src()).rect(stage).scene(scene).solid(solid).draw();
+        scene.end();
+        return .ok;
+    }
+};
+
+/// The steepest step between two neighbouring pixels along the row through the
+/// stage's middle, over the row's whole range: 1 for an edge as sharp as a
+/// pixel, small for a blurred one. Also answers that range (0-765).
+fn edgeSharpness(shot: anytype, scale: f32) struct { sharpness: f32, range: u32 } {
+    const row = ScrimArms.stage.h / 2 * scale;
+    const width: f32 = ScrimArms.stage.w * scale;
+    var lowest: u32 = std.math.maxInt(u32);
+    var highest: u32 = 0;
+    var steepest: u32 = 0;
+    var previous: ?u32 = null;
+    var x: f32 = 0;
+    while (x < width) : (x += 1) {
+        const pixel = pixelAt(shot, x, row);
+        const level: u32 = @as(u32, pixel.r) + pixel.g + pixel.b;
+        lowest = @min(lowest, level);
+        highest = @max(highest, level);
+        if (previous) |before| steepest = @max(steepest, if (level > before) level - before else before - level);
+        previous = level;
+    }
+    const range = highest - lowest;
+    if (range == 0) return .{ .sharpness = 0, .range = 0 };
+    return .{ .sharpness = @as(f32, @floatFromInt(steepest)) / @as(f32, @floatFromInt(range)), .range = range };
+}
+
+test "a frosted scrim softens the edges behind it; the solid one only darkens them" {
+    for (scales) |scale| {
+        ScrimArms.solid = false;
+        const frosted = try renderFrame(scale, .{ .w = ScrimArms.stage.w, .h = ScrimArms.stage.h }, ScrimArms.frame);
+        defer std.testing.allocator.free(frosted.pixels);
+        ScrimArms.solid = true;
+        const solid = try renderFrame(scale, .{ .w = ScrimArms.stage.w, .h = ScrimArms.stage.h }, ScrimArms.frame);
+        defer std.testing.allocator.free(solid.pixels);
+        const soft = edgeSharpness(frosted, scale);
+        const hard = edgeSharpness(solid, scale);
+        std.debug.print("scrim at {d}: frosted sharpness {d:.2} range {d}, solid sharpness {d:.2} range {d}" ++ nl, .{ scale, soft.sharpness, soft.range, hard.sharpness, hard.range });
+        // Under the solid scrim a bar still ends within a pixel or two…
+        try std.testing.expect(hard.sharpness > 0.45);
+        // …and it is darker than bare white on black, but still the bars.
+        try std.testing.expect(hard.range > 300 and hard.range < 700);
+        // Frosted, the same edge is spread over many pixels…
+        try std.testing.expect(soft.sharpness < 0.2);
+        // …and the bars still show through: a blur, not a wash.
+        try std.testing.expect(soft.range > 60);
+    }
+}

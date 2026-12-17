@@ -6,6 +6,8 @@ const chrome = @import("editor_chrome.zig");
 /// 0–1 slider position; mapped to a 4–48 px blur radius below.
 var blur_fraction: f32 = 0.45;
 var reduced_transparency: bool = false;
+/// A sheet's scrim over the stage, under the panel.
+var scrim_on: bool = false;
 
 pub fn draw() void {
     const theme = ds.tokens.current;
@@ -22,6 +24,7 @@ pub fn draw() void {
         ds.label(@src(), "Blur radius").style(.muted).gravityY(0.5).draw();
         _ = ds.slider(@src(), &blur_fraction).draw();
         _ = ds.checkbox(@src(), &reduced_transparency).label("Reduced transparency").draw();
+        _ = ds.checkbox(@src(), &scrim_on).label("Scrim").draw();
     }
     ds.gap(@src(), theme.space_md);
 
@@ -35,6 +38,9 @@ pub fn draw() void {
 
     const scene = ds.glassScene(@src()).rect(area).blur(blur_radius).witness(@intFromFloat(blur_radius)).begin();
     chrome.picture(@src(), dvui.CornerRect.round(theme.preview_radius));
+    // Behind a sheet: the picture frosted under a dim (only the dim with
+    // reduced transparency), fading as the box is ticked.
+    _ = ds.scrim(@src()).rect(area).scene(scene).open(scrim_on).solid(reduced_transparency).draw();
 
     const panel: dvui.Rect = .{
         .x = area.x + area.w * 0.08,

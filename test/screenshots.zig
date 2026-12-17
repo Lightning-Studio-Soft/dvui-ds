@@ -500,6 +500,47 @@ test "modal" {
     try capture("modal.png", 440, 300, Local.frame);
 }
 
+test "scrim" {
+    // A sheet on the frosted scrim, and on the solid one reduced transparency
+    // asks for: the page behind is blurred under a dim, or only dimmed.
+    const Local = struct {
+        var solid: bool = false;
+        fn frame() !dvui.App.Result {
+            const area: dvui.Rect = .{ .x = 0, .y = 0, .w = 440, .h = 300 };
+            var bg = background(@src());
+            defer bg.deinit();
+            var plan = ds.glassScene(@src()).witness(1);
+            if (!solid) plan = plan.rect(area);
+            const scene = plan.begin();
+            {
+                // The page's own fill inside the bracket: the capture has to
+                // be opaque, or the blur spreads the words over the empty parts.
+                var page = dvui.box(@src(), .{}, .{ .rect = area, .background = true, .color_fill = .{ .color = ds.tokens.current.surface_0 } });
+                defer page.deinit();
+                var col = ds.column(@src()).padding(ds.tokens.current.space_lg).gap(ds.tokens.current.space_sm).draw();
+                defer col.deinit();
+                ds.label(@src(), "Page content behind the scrim").style(.title).draw();
+                ds.label(@src(), "Sharp edges here are soft under a frosted scrim.").style(.secondary).draw();
+                _ = ds.button(@src(), "A button behind").variant(.filled).draw();
+                ds.badge(@src(), "Badge").variant(.accent).draw();
+            }
+            _ = ds.scrim(@src()).rect(area).scene(scene).draw();
+            {
+                var sheet = ds.glass(@src()).rect(.{ .x = 90, .y = 70, .w = 260, .h = 150 }).scene(scene).solid(solid).padding(ds.tokens.current.space_lg).gap(ds.tokens.current.space_sm).draw();
+                defer sheet.deinit();
+                ds.label(@src(), "Settings").style(.primary).font(.heading).draw();
+                ds.label(@src(), "A sheet on the scrim.").style(ds.onGlass(.muted)).draw();
+            }
+            scene.end();
+            return .ok;
+        }
+    };
+    Local.solid = false;
+    try capture("scrim-frosted.png", 440, 300, Local.frame);
+    Local.solid = true;
+    try capture("scrim-solid.png", 440, 300, Local.frame);
+}
+
 test "popover" {
     const Local = struct {
         fn frame() !dvui.App.Result {
