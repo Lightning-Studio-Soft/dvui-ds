@@ -435,8 +435,8 @@ test "a glass sheet puts its rows on whole pixels however its rect was computed"
 
 // **A field's line box is measured in the font the field draws in.**
 //
-// The owner's report, 2026-09-06: the welcome sheet's folder placeholder
-// `C:\games\MyGame` was "cut off on the bottom". `dvui.TextEntryWidget.init`
+// A case seen in the engine: the welcome sheet's folder placeholder
+// `C:\games\MyGame` was cut off at the bottom. `dvui.TextEntryWidget.init`
 // sizes a single-line entry from `defaults.min_sizeM(defaultMWidth, 1)` and then
 // CAPS it (`max_size_content = min_size_content`), and `defaults` carries no
 // font — so the height came from the THEME's body font while the glyphs were

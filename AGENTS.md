@@ -712,8 +712,8 @@ no font. So the box was `themeGet().font_body`'s line box while the glyphs were
 drawn in `ds.font(12|13|14)`, and dvui's cap took the difference off the bottom
 of every descender. On the engine's theme (an 11 px body font, 14.30 px of line)
 all three sizes clipped; on the storybook's own (13 px) only `lg` did, which is
-why it went unseen. The owner reported it as a placeholder "cut off on the
-bottom" (2026-09-06).
+why it went unseen. It showed as a placeholder cut off at the
+bottom.
 
 `TextInput.inputOpts` states the box now, and the shape generalises to any
 fitted control:

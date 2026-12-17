@@ -3,8 +3,8 @@
 //! that opens rather than expands, and Markdown's tables, links and images.
 //!
 //! Run: `zig build test`. Each case draws through dvui's testing backend at 1.0
-//! and 1.75 — the owner's display, where a picture taken as logical pixels was
-//! blown up 1.75× — reads the captured frame's physical rects back, and runs the
+//! and 1.75 (a common laptop scale, where a picture taken as logical pixels was
+//! blown up 1.75×), reads the captured frame's physical rects back, and runs the
 //! layout lint over the widget's own file.
 const std = @import("std");
 const dvui = @import("dvui");

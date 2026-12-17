@@ -3,7 +3,7 @@
 ///
 /// Every ds length is authored in *logical* pixels and multiplied by the
 /// window scale before it reaches the rasteriser. At 1.0 and 2.0 that lands on
-/// whole physical pixels by accident; at 1.75 (the owner's display) it does
+/// whole physical pixels by accident; at 1.75 (a common laptop scale) it does
 /// not, and a 1 px hairline becomes a 1.75 px smear that antialiases to grey on
 /// one edge and to nothing on the other. Chrome — window borders, frame
 /// hairlines, the glass edge highlight — is exactly the thing that shows it.

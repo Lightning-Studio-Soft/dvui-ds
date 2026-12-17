@@ -38,7 +38,7 @@ pub fn capture(name: []const u8, w: f32, h: f32, frame: dvui.App.frameFunction) 
 }
 
 /// Render `frame` at a chosen scale — for fixtures that have to prove chrome
-/// stays aligned on a fractional-DPI display (the owner's is 1.75), not only on
+/// stays aligned on a fractional-DPI display (1.75 is common), not only on
 /// the clean 1.0 and 2.0 the maths is easy at.
 ///
 /// `logical_w`/`logical_h` are the layout size the widgets see; the PNG comes
@@ -192,9 +192,9 @@ test "text input" {
 
 // **The three sizes, at 175 %, with a placeholder that is all ascenders and
 // descenders.** A path is the shape that shows a line box one pixel short:
-// `C:\games\MyGame` has a `g`, a `y` and two backslashes, and the owner
-// reported exactly this placeholder "cut off on the bottom" in the engine's
-// welcome sheet (2026-09-06). Each field is its CSS spec height — 28 / 32 / 40
+// `C:\games\MyGame` has a `g`, a `y` and two backslashes, and exactly this
+// placeholder showed cut off at the bottom in the engine's
+// welcome sheet. Each field is its CSS spec height — 28 / 32 / 40
 // — with the line box measured in the font it draws in rather than in the
 // theme's (`TextInput.inputOpts`).
 test "text input sizes" {

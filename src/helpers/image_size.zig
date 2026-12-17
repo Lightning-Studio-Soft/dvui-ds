@@ -1,7 +1,7 @@
 //! **A picture at its own size**: one image pixel to one physical pixel.
 //!
 //! `dvui.image` takes an image's pixel size as a size in LOGICAL pixels, so at
-//! the owner's 175 % a 640-pixel screenshot covers 1,120 physical pixels — every
+//! a 175 % display a 640-pixel screenshot covers 1,120 physical pixels — every
 //! picture the chat showed was blown up and soft. A picture's natural size is
 //! therefore its pixel size divided by the scale it is drawn at; a widget that
 //! shows a raster image asks here first and then fits the answer into the room

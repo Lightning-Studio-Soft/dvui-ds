@@ -1,7 +1,7 @@
 //! The accent palette, checked as numbers.
 //!
-//! The owner's note was "I don't like that dark blue colour being used, let's
-//! try to use a more modern lighter blue". Both halves of that are measurable,
+//! The aim: no dark blue accent, a more modern lighter blue instead, and
+//! text that still reads on it. Both halves of that are measurable,
 //! so both are asserted here rather than eyeballed:
 //!
 //!   * *lighter* — the accent's relative luminance must beat the blue it

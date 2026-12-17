@@ -265,7 +265,7 @@ fn drawOther(question: Question, selection: *Selection, words: []u8, theme: toke
 
 /// **Words that wrap, never ellipsize**: a question or an option's description
 /// broken at the card's width, so a long one makes the card taller instead of
-/// ending in "…" (the owner could not read a question cut off mid-sentence).
+/// ending in "…" (a question cut off mid-sentence can't be read).
 fn drawWrapped(text: []const u8, options: dvui.Options) void {
     var layout = dvui.textLayout(@src(), .{ .break_lines = true }, (dvui.Options{
         .expand = .horizontal,

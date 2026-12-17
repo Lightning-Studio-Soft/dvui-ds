@@ -44,7 +44,7 @@ fn column(src: std.builtin.SourceLocation, candidate: Candidate, index: usize) v
 
     ds.label(@src(), candidate.name).style(.muted).draw();
 
-    // The selected tree row — the shape the owner called dark blue.
+    // The selected tree row: the shape the old dark blue accent filled.
     {
         var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = t.space_sm }, .{
             .background = true,

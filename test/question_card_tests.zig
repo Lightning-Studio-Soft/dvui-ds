@@ -4,7 +4,7 @@
 //! question's answer and no other's.
 //!
 //! Run: `zig build test`. Driven by the keyboard (Tab, Space, typed text) through
-//! dvui's testing backend at 1.0 and 1.75 — the owner's display — so the tab
+//! dvui's testing backend at 1.0 and 1.75 (a common laptop scale) so the tab
 //! order and the focus hand-off are measured, not assumed. The engine's own pane
 //! test clicks the same card with a mouse (zigame `ask_person_card_tests.zig`).
 const std = @import("std");

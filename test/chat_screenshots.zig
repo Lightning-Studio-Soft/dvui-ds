@@ -224,7 +224,7 @@ test "chat composer" {
 }
 
 // The composer's five states, from the same page the storybook runs, at the two
-// scales the chrome has to survive. 1.75 is where the owner's display sits and
+// scales the chrome has to survive. 1.75 is a common laptop scale and
 // where a half-pixel inset shows.
 /// Click the last composer so the "focused" state in the fixture is real focus,
 /// not a flag.

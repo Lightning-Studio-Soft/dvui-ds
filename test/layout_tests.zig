@@ -10,7 +10,7 @@
 //!
 //!   * the widget's edges land on whole physical pixels (a hairline that lands
 //!     on a half pixel antialiases into a grey smear, and 1.75 is the scale
-//!     where that happens — which is the owner's display);
+//!     where that happens, and a common laptop scale);
 //!   * a lone child sits in the middle of its parent, within half a pixel;
 //!   * gaps that the design system says are on the 4 px grid actually are.
 const std = @import("std");
