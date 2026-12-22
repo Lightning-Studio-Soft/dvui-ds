@@ -76,6 +76,9 @@ pub const Composer = struct {
     placeholder_text: []const u8 = "Ask anything…",
     is_busy: bool = false,
     model_label: ?[]const u8 = null,
+    model_icon: ?ds.Source = null,
+    model_danger: bool = false,
+    model_tooltip: []const u8 = "",
     tag_val: ?[]const u8 = null,
     attach_tag: ?[]const u8 = null,
     send_tag: ?[]const u8 = null,
@@ -110,6 +113,36 @@ pub const Composer = struct {
     pub fn modelLabel(self: Composer, text: []const u8) Composer {
         var copy = self;
         copy.model_label = text;
+        return copy;
+    }
+
+    /// A glyph before the pill's text, for a state the words alone would hide
+    /// (a shield crossed out while nothing asks first).
+    ///
+    ///   ds.chat.composer(@src(), &buffer).modelLabel("Opus 5").modelIcon(.namedIcon("shield-off", ds.icons.shield_off))
+    pub fn modelIcon(self: Composer, source: ?ds.Source) Composer {
+        var copy = self;
+        copy.model_icon = source;
+        return copy;
+    }
+
+    /// Paint the pill in the danger tint, at rest as under the pointer: what
+    /// it opens holds something the person should not forget is on. Never by
+    /// colour alone: give it a `modelIcon` and a `modelTooltip` too.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).modelLabel("Opus 5").modelDanger(skips_prompts)
+    pub fn modelDanger(self: Composer, on: bool) Composer {
+        var copy = self;
+        copy.model_danger = on;
+        return copy;
+    }
+
+    /// What the pill says on hover; lines may be split with `\n`.
+    ///
+    ///   ds.chat.composer(@src(), &buffer).modelLabel("Opus 5").modelTooltip("Agent, model and permissions")
+    pub fn modelTooltip(self: Composer, text: []const u8) Composer {
+        var copy = self;
+        copy.model_tooltip = text;
         return copy;
     }
 
@@ -226,7 +259,10 @@ pub const Composer = struct {
             ds.tooltip(@src(), holder.data().rectScale().r).text(attach_tooltip).draw();
         }
 
+        var toggle_width: f32 = 0;
         if (self.toggle_label) |text| {
+            const chip_font = ds.fontBold(theme.font_size_sm);
+            toggle_width = chip_font.textSize(text).w + 2 * theme.space_md + theme.space_2xs;
             const colors = toggleColors(self.toggle_on);
             var chip = ds.button(@src(), text)
                 .variant(.ghost)
@@ -242,16 +278,16 @@ pub const Composer = struct {
         _ = dvui.spacer(@src(), .{ .expand = .horizontal });
 
         if (self.model_label) |text| {
+            // The pill gives way, never the buttons beside it: a box wider
+            // than its parent loses its LAST child, and that is send.
+            const taken = 2 * theme.chrome_control_height + 3 * theme.space_2xs;
+            const room = row.data().contentRect().w - taken - toggle_width;
             var holder = dvui.box(@src(), .{}, holderOpts());
             defer holder.deinit();
-            var pill = ds.button(@src(), text)
-                .variant(.ghost)
-                .size(.sm)
-                .icon("chevron-down", ds.icons.chevron_down)
-                .textColor(theme.text_muted);
-            if (self.model_tag) |name| pill = pill.tag(name);
-            result.model_clicked = pill.draw();
-            result.model_anchor = .cast(dvui.windowRectScale().rectFromPhysical(holder.data().rectScale().r));
+            result.model_clicked = self.drawPill(text, room);
+            const rect = holder.data().rectScale().r;
+            result.model_anchor = .cast(dvui.windowRectScale().rectFromPhysical(rect));
+            if (self.model_tooltip.len > 0) ds.tooltip(@src(), rect).text(self.model_tooltip).draw();
         }
 
         if (self.is_busy) {
@@ -260,6 +296,57 @@ pub const Composer = struct {
             if (drawRound(.send, !isBlank(entry.text), self.send_tag)) result.submitted = true;
         }
         return result;
+    }
+
+    /// The model pill: an optional glyph, the text (cut with "…" past `room`),
+    /// and a chevron. One control tall, like the buttons beside it.
+    fn drawPill(self: Composer, text: []const u8, room: f32) bool {
+        const theme = tokens.current;
+        const scale = ds.pixelScale();
+        const colors = pillColors(self.model_danger);
+        const side = ds.snapPx(theme.space_sm, scale);
+        const glyph = theme.icon_sm;
+        const font = ds.fontBold(theme.font_size_sm);
+        const height = ds.snapPx(theme.chrome_control_height, scale);
+
+        var button: dvui.ButtonWidget = undefined;
+        button.init(@src(), .{ .draw_focus = ds.focusVisible() }, .{
+            .tag = self.model_tag,
+            .corners = dvui.CornerRect.round(theme.radius_sm),
+            .margin = dvui.Rect.all(0),
+            .border = dvui.Rect.all(0),
+            .padding = ds.paddingXY(side, 0),
+            .min_size_content = .{ .h = height },
+            .max_size_content = .height(height),
+            .color_fill = .{ .color = colors.fill },
+            .color_fill_hover = .{ .color = colors.fill_hover },
+            .color_fill_press = .{ .color = colors.fill_press },
+        });
+        defer button.deinit();
+        defer button.drawFocus();
+        button.processEvents();
+        const target = if (dvui.captured(button.data().id)) colors.fill_press else if (button.hover) colors.fill_hover else colors.fill;
+        const fill = anim.color(button.data().id, "fill", target, .{});
+        button.data().borderAndBackground(.{ .fill_color = .{ .color = fill } });
+
+        var line = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_2xs }, holderOpts().override(.{ .gravity_y = 0.5 }));
+        defer line.deinit();
+        var glyphs: f32 = 1;
+        if (self.model_icon) |source| if (source.resolveToTvg()) |resolved| {
+            pillGlyph(@src(), resolved, colors.text, glyph);
+            glyphs = 2;
+        };
+        const label_room = @max(0, room - 2 * side - glyphs * (glyph + theme.space_2xs));
+        dvui.labelNoFmt(@src(), text, .{ .ellipsize = true }, .{
+            .font = font,
+            .color_text = .{ .color = colors.text },
+            .margin = dvui.Rect.all(0),
+            .padding = dvui.Rect.all(0),
+            .gravity_y = 0.5,
+            .max_size_content = .width(label_room),
+        });
+        if (ds.Source.namedIcon("chevron-down", ds.icons.chevron_down).resolveToTvg()) |resolved| pillGlyph(@src(), resolved, colors.text, glyph);
+        return button.clicked();
     }
 
     const EntryState = struct {
@@ -390,7 +477,7 @@ fn drawRound(kind: RoundKind, enabled: bool, tag_name: ?[]const u8) bool {
         });
     }
 
-    ds.tooltip(@src(), button.data().rectScale().r).text(hint_text).draw();
+    ds.tooltip(@src(), button.data().rectScale().r).text(if (kind == .stop) stop_hint else hint_text).draw();
     return enabled and button.clicked();
 }
 
@@ -442,6 +529,36 @@ pub fn toggleColors(on: bool) ToggleColors {
     };
 }
 
+/// The model pill's paint: a ghost control's while all is as usual, the
+/// danger tint, at rest too, for `.modelDanger`.
+pub fn pillColors(danger: bool) ToggleColors {
+    const theme = tokens.current;
+    if (danger) return .{
+        .fill = theme.dangerSoft(),
+        .fill_hover = theme.dangerSoftHover(),
+        .fill_press = theme.dangerSoftHover(),
+        .text = theme.onDangerSoft(),
+    };
+    return .{
+        .fill = .transparent,
+        .fill_hover = ds.alpha(.white, theme.opacity_ghost_hover),
+        .fill_press = ds.alpha(.white, theme.opacity_ghost_press),
+        .text = theme.text_secondary,
+    };
+}
+
+fn pillGlyph(src: std.builtin.SourceLocation, resolved: anytype, color: dvui.Color, size: f32) void {
+    dvui.icon(src, resolved.name, resolved.bytes, .{
+        .fill_color = .{ .color = color },
+        .stroke_color = .{ .color = color },
+    }, .{
+        .gravity_y = 0.5,
+        .margin = dvui.Rect.all(0),
+        .padding = dvui.Rect.all(0),
+        .min_size_content = .{ .w = size, .h = size },
+    });
+}
+
 /// A bare box around one control, no inset of its own, so its rect is the
 /// control's.
 fn holderOpts() dvui.Options {
@@ -471,7 +588,9 @@ pub const max_rows: f32 = 8;
 /// Natural entry width in "M"s, matching the DS text inputs; `expand` fills wider rows.
 const natural_width_m: f32 = 14;
 /// The keys, as the send button's tooltip says them.
-pub const hint_text = "Enter to send · Shift+Enter for a new line · Esc to stop";
+pub const hint_text = "Enter to send · Shift+Enter for a new line";
+/// The same button while the agent works.
+pub const stop_hint = "Stop the agent (Esc) · Enter still sends what you type";
 /// The attach button's tooltip.
 pub const attach_tooltip = "Attach files";
 

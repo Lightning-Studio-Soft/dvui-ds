@@ -1,0 +1,4 @@
+# SHA-256 of the pinned Zig (.zigversion), from archives that carry Zig's own signature.
+# .github/install_zig.sh takes an archive only when its sum is here.
+d9202688fc47f931fd64cc77b198412b070b21a3669d00ec469b58df35501e7d  zig-x86_64-linux-0.17.0-dev.1963+e00c6c439.tar.xz
+f211067bd3408d70b8b42044f5d022d19bcddfda5e3e8e1f7abf2330bb027fba  zig-x86_64-windows-0.17.0-dev.1963+e00c6c439.zip

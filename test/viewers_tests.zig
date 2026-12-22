@@ -227,6 +227,141 @@ test "a one-line caption sits as it did before it could wrap: the same row, came
     }
 }
 
+// ─── Pictures side by side ───────────────────────────────────────────────────
+
+const portrait_picture: [90 * 200 * 4]u8 = @splat(150);
+const sprite_picture: [24 * 24 * 4]u8 = @splat(90);
+const panorama_picture: [1200 * 100 * 4]u8 = @splat(120);
+
+const StripState = struct {
+    var pictures: []const ds.chat.StripPicture = &.{};
+    var room: f32 = 560;
+    var picked: ?usize = null;
+    var expected_height: f32 = 0;
+    var expected_rows: usize = 0;
+
+    /// A screen's shape.
+    const wide = ds.Source.pixels(wide_picture[0 .. 888 * 500 * 4], 888, 500);
+    const small = ds.Source.pixels(&small_picture, 210, 140);
+    const same = [_]ds.chat.StripPicture{
+        .{ .image = wide, .caption = "Frame 30" },
+        .{ .image = wide, .caption = "Frame 60" },
+        .{ .image = wide, .caption = "Frame 90", .hint = ".zigame/screenshots/corner.png" },
+        .{ .image = wide, .caption = "the corner, frame 120, from the camera behind the car" },
+        .{ .image = wide, .caption = "Frame 150" },
+        .{ .image = wide, .caption = "Frame 180" },
+        .{ .image = wide, .caption = "Frame 210" },
+    };
+    const mixed = [_]ds.chat.StripPicture{
+        .{ .image = wide, .caption = "Frame 30" },
+        .{ .image = ds.Source.pixels(&portrait_picture, 90, 200), .caption = "a tall one" },
+        .{ .image = ds.Source.pixels(&sprite_picture, 24, 24), .caption = "coin" },
+        .{ .image = ds.Source.pixels(&panorama_picture, 1200, 100), .caption = "the sky" },
+        .{ .image = small, .caption = "Frame 60" },
+        .{ .image = wide, .caption = "Frame 90" },
+        .{ .image = small },
+    };
+
+    fn frame() !dvui.App.Result {
+        var background = dvui.box(@src(), .{}, .{
+            .expand = .both,
+            .background = true,
+            .color_fill = .{ .color = ds.tokens.current.surface_0 },
+            .padding = dvui.Rect.all(8),
+        });
+        defer background.deinit();
+        const strip = ds.chat.pictureStrip(@src(), pictures).room(room);
+        expected_height = strip.height();
+        expected_rows = strip.rows();
+        if (strip.draw()) |index| picked = index;
+        return .ok;
+    }
+};
+
+test "pictures side by side: one height, inside the room, wrapped, whole and never blown up" {
+    for (scales) |scale| for ([_]f32{ 560, 270 }) |room| for ([_][]const ds.chat.StripPicture{ &StripState.same, &StripState.mixed }) |all| for ([_]usize{ 2, 3, 4, 7 }) |count| {
+        StripState.pictures = all[0..count];
+        StripState.room = room;
+        var t = try open(scale, .{ .w = 640, .h = 900 }, StripState.frame);
+        defer t.deinit();
+        const captured = try capture(StripState.frame);
+        defer dvui.debug.clearCaptures(std.testing.allocator);
+        errdefer std.debug.print("{d} pictures in {d} at {d}\n", .{ count, room, scale });
+
+        var tiles: usize = 0;
+        var rows: usize = 0;
+        var height: f32 = 0;
+        var left: f32 = 0;
+        var top: f32 = 0;
+        var row_top: f32 = -1;
+        var last_right: f32 = 0;
+        var bottom: f32 = 0;
+        for (captured.widgets.items) |*tile| {
+            if (!std.mem.endsWith(u8, tile.src_file, "picture_strip.zig") or !std.mem.eql(u8, tile.name orelse "", "picture tile")) continue;
+            const rect = tile.rect_border;
+            if (tiles == 0) {
+                height = rect.h;
+                left = rect.x;
+                top = rect.y;
+            }
+            try std.testing.expectApproxEqAbs(height, rect.h, 0.01);
+            if (rect.y > row_top + 0.5) {
+                // A row starts at the left edge, under the one before.
+                try std.testing.expectApproxEqAbs(left, rect.x, 0.01);
+                rows += 1;
+            } else {
+                try std.testing.expectApproxEqAbs(row_top, rect.y, 0.01);
+                try std.testing.expect(rect.x >= last_right + 4 * scale);
+            }
+            try std.testing.expect(rect.x + rect.w <= left + room * scale + 0.5);
+            row_top = rect.y;
+            last_right = rect.x + rect.w;
+            bottom = rect.y + rect.h;
+            tiles += 1;
+        }
+        try std.testing.expectEqual(count, tiles);
+        try std.testing.expectEqual(StripState.expected_rows, rows);
+        // Two of a screen's shape side by side even in a narrow pane.
+        if (all.ptr == @as([]const ds.chat.StripPicture, &StripState.same).ptr) try std.testing.expect(rows <= (count + 1) / 2);
+        try std.testing.expectApproxEqAbs(StripState.expected_height * scale, bottom - top, 1.01);
+
+        // Every picture whole, in its own shape, no larger than its pixels.
+        var index: usize = 0;
+        for (captured.widgets.items) |*widget| {
+            if (!std.mem.endsWith(u8, widget.src_file, "picture_strip.zig") or !std.mem.eql(u8, widget.name orelse "", "image")) continue;
+            const pixels = try dvui.imageSize(all[index].image.kind.image);
+            const drawn = widget.rect_content;
+            try std.testing.expect(drawn.w <= pixels.w + 0.5 and drawn.h <= pixels.h + 0.5 and drawn.h <= height + 0.5);
+            try std.testing.expectApproxEqAbs(pixels.w / pixels.h, drawn.w / drawn.h, pixels.w / pixels.h * 0.05);
+            index += 1;
+        }
+        try std.testing.expectEqual(count, index);
+        try expectLintClean(scale, "picture_strip.zig");
+    };
+}
+
+test "a click on a picture of a strip says which" {
+    for (scales) |scale| {
+        StripState.pictures = &StripState.same;
+        StripState.room = 560;
+        StripState.picked = null;
+        var t = try open(scale, .{ .w = 640, .h = 600 }, StripState.frame);
+        defer t.deinit();
+        const captured = try capture(StripState.frame);
+        var place: ?dvui.Rect.Physical = null;
+        var tiles: usize = 0;
+        for (captured.widgets.items) |*tile| {
+            if (!std.mem.endsWith(u8, tile.src_file, "picture_strip.zig") or !std.mem.eql(u8, tile.name orelse "", "picture tile")) continue;
+            if (tiles == 4) place = tile.rect_border;
+            tiles += 1;
+        }
+        dvui.debug.clearCaptures(std.testing.allocator);
+        const rect = place orelse return error.NoTile;
+        try clickAt(rect.center(), StripState.frame);
+        try std.testing.expectEqual(@as(?usize, 4), StripState.picked);
+    }
+}
+
 // ─── A tool card's path opens ────────────────────────────────────────────────
 
 const LinkState = struct {
@@ -517,5 +652,60 @@ test "an assistant reply hands its paths and clicks to its Markdown" {
         dvui.debug.clearCaptures(std.testing.allocator);
         try clickAt(point, MessageState.frame);
         try std.testing.expectEqualStrings("DESIGN.md", MessageState.clicked);
+    }
+}
+
+const RowState = struct {
+    var clicked: []const u8 = "";
+
+    const reply =
+        \\Three views of it:
+        \\
+        \\![Front](art/fox.png)
+        \\![Side](art/fox.png) ![Back](art/fox-back.png)
+        \\
+        \\![Gone](art/none.png)
+    ;
+
+    fn resolveImage(context: *const anyopaque, target: []const u8) ?dvui.ImageSource {
+        _ = context;
+        if (std.mem.endsWith(u8, target, "none.png")) return null;
+        return .{ .pixels = .{ .rgba = &fox_picture, .width = 120, .height = 80 } };
+    }
+
+    fn frame() !dvui.App.Result {
+        var background = dvui.box(@src(), .{}, .{
+            .expand = .both,
+            .background = true,
+            .color_fill = .{ .color = ds.tokens.current.surface_0 },
+            .padding = dvui.Rect.all(8),
+        });
+        defer background.deinit();
+        ds.chat.message(@src(), .assistant, reply).images(.{ .context = &fox_picture, .resolve = resolveImage }).clicked(&clicked).draw();
+        return .ok;
+    }
+};
+
+test "a reply's images one after another stand side by side, and a click on one reports it" {
+    for (scales) |scale| {
+        RowState.clicked = "";
+        var t = try open(scale, .{ .w = 480, .h = 520 }, RowState.frame);
+        defer t.deinit();
+        const captured = try capture(RowState.frame);
+        var tiles: [3]dvui.Rect.Physical = undefined;
+        var count: usize = 0;
+        for (captured.widgets.items) |*tile| {
+            if (!std.mem.eql(u8, tile.name orelse "", "picture tile")) continue;
+            if (count < tiles.len) tiles[count] = tile.rect_border;
+            count += 1;
+        }
+        try std.testing.expectEqual(@as(usize, 3), count);
+        errdefer std.debug.print("at {d}: {any}\n", .{ scale, tiles });
+        try std.testing.expectApproxEqAbs(tiles[0].y, tiles[2].y, 0.01);
+        try std.testing.expect(tiles[2].x > tiles[1].x and tiles[1].x > tiles[0].x);
+        try std.testing.expect(shown(captured, "markdown.zig", "art/none.png") != null);
+        dvui.debug.clearCaptures(std.testing.allocator);
+        try clickAt(tiles[2].center(), RowState.frame);
+        try std.testing.expectEqualStrings("art/fox-back.png", RowState.clicked);
     }
 }

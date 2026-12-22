@@ -234,6 +234,44 @@ test "chat screenshot card" {
     try shots.capture("chat_screenshot_card.png", 320, 190, Local.frame);
 }
 
+// Seven pictures of several shapes, then the same in a narrow pane.
+test "chat picture strip" {
+    const Local = struct {
+        fn picture(comptime w: u32, comptime h: u32, comptime tint: u8) ds.Source {
+            const Pixels = struct {
+                var buf: [w * h * 4]u8 = undefined;
+                var filled = false;
+            };
+            if (!Pixels.filled) {
+                for (0..h) |y| for (0..w) |x| {
+                    Pixels.buf[(y * w + x) * 4 ..][0..4].* = .{ @intCast(x * 200 / w), @intCast(60 + y * 160 / h), tint, 255 };
+                };
+                Pixels.filled = true;
+            }
+            return ds.Source.pixels(&Pixels.buf, w, h);
+        }
+        fn frame() !dvui.App.Result {
+            var bg = shots.background(@src());
+            defer bg.deinit();
+            var col = column(@src());
+            defer col.deinit();
+            const pictures = [_]ds.chat.StripPicture{
+                .{ .image = picture(640, 360, 200), .caption = "Frame 30" },
+                .{ .image = picture(640, 360, 120), .caption = "Frame 60" },
+                .{ .image = picture(300, 640, 90), .caption = "a phone" },
+                .{ .image = picture(48, 48, 40), .caption = "coin" },
+                .{ .image = picture(640, 480, 160), .caption = "the corner, seen from behind the car" },
+                .{ .image = picture(640, 360, 60), .caption = "Frame 120" },
+                .{ .image = picture(640, 360, 30), .caption = "Frame 150" },
+            };
+            _ = ds.chat.pictureStrip(@src(), &pictures).room(560).draw();
+            _ = ds.chat.pictureStrip(@src(), pictures[0..4]).room(280).draw();
+            return .ok;
+        }
+    };
+    try shots.capture("chat_picture_strip.png", 600, 640, Local.frame);
+}
+
 // Eyebrow, heading title, markdown body, the three verdict buttons.
 test "chat plan card" {
     const Local = struct {

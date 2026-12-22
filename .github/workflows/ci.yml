@@ -19,27 +19,7 @@ jobs:
       # Exact pin in .zigversion (same policy as the zigame engine: master, bumped on purpose).
       - name: Install pinned Zig
         shell: bash
-        run: |
-          set -euo pipefail
-          VER="$(tr -d '[:space:]' < .zigversion)"
-          case "${{ runner.os }}" in
-            Linux)   ASSET="zig-x86_64-linux-${VER}.tar.xz" ;;
-            Windows) ASSET="zig-x86_64-windows-${VER}.zip" ;;
-          esac
-          case "$VER" in
-            *-dev.*) URL="https://ziglang.org/builds/${ASSET}" ;;
-            *)       URL="https://ziglang.org/download/${VER}/${ASSET}" ;;
-          esac
-          echo "fetching ${URL}"
-          mkdir -p "$HOME/zig" && cd "$HOME/zig"
-          curl -fsSL -o "$ASSET" "$URL"
-          case "$ASSET" in
-            *.zip)    unzip -q "$ASSET" ;;
-            *.tar.xz) tar -xf "$ASSET" ;;
-          esac
-          DIR="$(ls -d zig-*-"${VER}" | head -1)"
-          echo "$HOME/zig/$DIR" >> "$GITHUB_PATH"
-          "$HOME/zig/$DIR/zig" version
+        run: .github/install_zig.sh
 
       - name: Linux build deps (SDL3 from source)
         if: runner.os == 'Linux'
@@ -48,11 +28,29 @@ jobs:
       # GitHub's Windows runners ship MSVC, so Zig resolves the native target to
       # x86_64-windows-msvc, where Debug links against wgpu_native.lib fail (Zig bug,
       # see the zig-toolchain skill). Build for the gnu ABI there, as on the dev box.
+      # They also have Strawberry Perl's pkg-config on PATH, which fails: Zig's build stops
+      # at a pkg-config that fails and goes on without one, so PKG_CONFIG names none.
       - name: Target flags
         id: tgt
         shell: bash
         run: |
-          if [ "${{ runner.os }}" = "Windows" ]; then echo "flags=-Dtarget=x86_64-windows-gnu" >> "$GITHUB_OUTPUT"; else echo "flags=" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            echo "flags=-Dtarget=x86_64-windows-gnu" >> "$GITHUB_OUTPUT"
+            echo "PKG_CONFIG=no-pkg-config" >> "$GITHUB_ENV"
+          else
+            echo "flags=" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Listing the steps runs the build script, which fetches every package the builds below
+      # need: a download that drops is tried again here, and a failing test never is.
+      - name: Fetch the packages
+        shell: bash
+        run: |
+          for wait in 20 60 0; do
+            zig build -l ${{ steps.tgt.outputs.flags }} && exit 0
+            sleep "$wait"
+          done
+          exit 1
 
       - name: Format check
         shell: bash

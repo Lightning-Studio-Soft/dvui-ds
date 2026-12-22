@@ -22,7 +22,9 @@
 ///     with a check mark. Clicking one reports `.effort`.
 ///   - Footer: the permission modes as a segmented control (a checked danger
 ///     mode in the danger tint) and the dim footer note on the right. Clicking
-///     one reports `.mode`.
+///     one reports `.mode`. Under them an optional `alert` in the danger ink
+///     (what a dangerous mode means, and the way out) and an optional `option`:
+///     one switch and what it does, reporting `.option`.
 ///   - Keyboard: Up and Down move the highlight through the visible model rows
 ///     (wrapping), Enter picks the highlighted one, Esc closes. Left and Right
 ///     stay with the search field. The highlight is kept in dvui data under the
@@ -34,7 +36,8 @@
 /// Tags for tests and UI automation: `agent-picker` (the card),
 /// `agent-picker.provider.N`, `agent-picker.search`, `agent-picker.model.N` (N
 /// the index in the slice passed), `agent-picker.more`,
-/// `agent-picker.effort.N`, `agent-picker.mode.N`. Rows past each table's end
+/// `agent-picker.effort.N`, `agent-picker.mode.N`, `agent-picker.alert`,
+/// `agent-picker.option`. Rows past each table's end
 /// (`max_providers`, `max_models`, `max_efforts`, `max_modes`) are untagged;
 /// at most `max_models` models are listed.
 ///
@@ -82,6 +85,9 @@ pub const root_tag = "agent-picker";
 pub const search_tag = "agent-picker.search";
 pub const more_tag = "agent-picker.more";
 pub const note_tag = "agent-picker.note";
+pub const alert_tag = "agent-picker.alert";
+pub const option_tag = "agent-picker.option";
+pub const option_detail_tag = "agent-picker.option.detail";
 pub const provider_tags = tagTable("agent-picker.provider.", max_providers);
 pub const model_tags = tagTable("agent-picker.model.", max_models);
 pub const effort_tags = tagTable("agent-picker.effort.", max_efforts);
@@ -109,15 +115,18 @@ pub fn agentPicker(src: std.builtin.SourceLocation) AgentPicker {
 pub const AgentPicker = struct {
     /// A coding agent in the rail. Without an icon its initial stands in.
     pub const Provider = struct { name: []const u8, icon: ?ds.Source = null, installed: bool = true };
-    /// A model row. `hidden` ones wait behind "Show more".
-    pub const Model = struct { label: []const u8, detail: []const u8 = "", checked: bool = false, hidden: bool = false };
+    /// A model row. `hidden` ones wait behind "Show more"; `tooltip` (its slug,
+    /// say) stands in for the detail on hover.
+    pub const Model = struct { label: []const u8, detail: []const u8 = "", checked: bool = false, hidden: bool = false, tooltip: []const u8 = "" };
     /// A reasoning-effort row.
     pub const Effort = struct { label: []const u8, checked: bool = false };
     /// A permission mode in the footer's segmented control.
     pub const Mode = struct { label: []const u8, checked: bool = false, danger: bool = false };
+    /// A switch under the modes, and what it does in one dim line.
+    pub const Option = struct { label: []const u8, detail: []const u8 = "", on: bool = false };
     /// What the picker reported this frame; each index is into the slice
-    /// passed.
-    pub const Action = union(enum) { none, close, provider: usize, model: usize, effort: usize, mode: usize };
+    /// passed. `option` is the switch: the caller flips it.
+    pub const Action = union(enum) { none, close, provider: usize, model: usize, effort: usize, mode: usize, option };
 
     src: std.builtin.SourceLocation,
     anchor_rect: dvui.Rect.Natural = .{},
@@ -135,6 +144,8 @@ pub const AgentPicker = struct {
     effort_caption: []const u8 = "",
     modes_val: []const Mode = &.{},
     footer_note: []const u8 = "",
+    alert_val: []const u8 = "",
+    option_val: ?Option = null,
     id_extra: usize = 0,
 
     /// The rect the card hangs from, in window logical coordinates (the
@@ -243,6 +254,26 @@ pub const AgentPicker = struct {
         return copy;
     }
 
+    /// A line in the danger ink under the modes, for a checked mode the person
+    /// should not forget is on: what it means and how to leave it. It wraps.
+    ///
+    ///   ds.chat.agentPicker(@src()).modes(&modes, "").alert("Nothing asks before it runs. Pick Ask first to turn it off.")
+    pub fn alert(self: AgentPicker, text: []const u8) AgentPicker {
+        var copy = self;
+        copy.alert_val = text;
+        return copy;
+    }
+
+    /// One switch under the modes, with what it does beside it. Clicking it
+    /// reports `.option`; the caller owns the value.
+    ///
+    ///   ds.chat.agentPicker(@src()).option(.{ .label = "Plan first", .detail = "Nothing changes until you approve the plan", .on = plan_first })
+    pub fn option(self: AgentPicker, val: ?Option) AgentPicker {
+        var copy = self;
+        copy.option_val = val;
+        return copy;
+    }
+
     /// Disambiguate instances built from the same `@src()`.
     ///
     ///   ds.chat.agentPicker(@src()).idExtra(index)
@@ -283,8 +314,10 @@ pub const AgentPicker = struct {
 
         self.drawHeader();
         if (self.notice_val.len > 0) drawNotice(self.notice_val);
-        if (self.modes_val.len > 0 or self.footer_note.len > 0) {
-            if (self.drawFooter()) |index| action = .{ .mode = index };
+        if (self.modes_val.len > 0 or self.footer_note.len > 0 or self.alert_val.len > 0 or self.option_val != null) {
+            const footer = self.drawFooter();
+            if (footer.mode) |index| action = .{ .mode = index };
+            if (footer.option) action = .option;
         }
 
         var middle = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_md }, bareOpts(.both));
@@ -330,7 +363,9 @@ pub const AgentPicker = struct {
         }
     }
 
-    fn drawFooter(self: AgentPicker) ?usize {
+    const FooterResult = struct { mode: ?usize = null, option: bool = false };
+
+    fn drawFooter(self: AgentPicker) FooterResult {
         const theme = tokens.current;
         var footer = dvui.box(@src(), .{ .dir = .vertical, .gap = theme.space_sm }, bareOpts(.horizontal).override(.{ .gravity_y = 1 }));
         defer footer.deinit();
@@ -344,18 +379,20 @@ pub const AgentPicker = struct {
             modesWidth(self.modes_val) + theme.space_sm + note_width <= footer.data().contentRect().w;
         const note_opts = labelOpts(note_font, theme.text_muted).override(.{ .tag = note_tag });
 
-        var picked: ?usize = null;
-        {
+        var result: FooterResult = .{};
+        if (self.modes_val.len > 0 or self.footer_note.len > 0) {
             var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, bareOpts(.horizontal));
             defer row.deinit();
-            if (self.modes_val.len > 0) picked = drawModes(self.modes_val);
+            if (self.modes_val.len > 0) result.mode = drawModes(self.modes_val);
             if (beside and self.footer_note.len > 0) {
                 _ = dvui.spacer(@src(), .{ .expand = .horizontal });
                 dvui.labelNoFmt(@src(), self.footer_note, .{}, note_opts);
             }
         }
         if (!beside) dvui.labelNoFmt(@src(), self.footer_note, .{}, note_opts.override(.{ .gravity_y = 0 }));
-        return picked;
+        if (self.alert_val.len > 0) drawParagraph(@src(), self.alert_val, theme.onDangerSoft(), alert_tag);
+        if (self.option_val) |choice| result.option = drawOption(choice);
+        return result;
     }
 
     /// The search field and the model list. Returns the model picked by a
@@ -447,6 +484,20 @@ pub const AgentPicker = struct {
                 dvui.labelNoFmt(@src(), self.effort_caption, .{}, labelOpts(ds.font(theme.font_size_xs), theme.text_muted));
             }
         }
+        // In a short window the levels scroll, so the last one is never cut off
+        // under the footer.
+        const levels: f32 = @floatFromInt(self.efforts_val.len);
+        var scroll = modelScrollArea(@src(), .{
+            .expand = .both,
+            .background = false,
+            .margin = dvui.Rect.all(0),
+            .padding = dvui.Rect.all(0),
+            .min_size_content = .{ .h = levels * theme.chrome_control_height },
+            .color_text = .{ .color = theme.text_muted },
+        });
+        defer scroll.deinit();
+        var rows = dvui.box(@src(), .{ .dir = .vertical }, bareOpts(.horizontal));
+        defer rows.deinit();
         var picked: ?usize = null;
         for (self.efforts_val, 0..) |effort, index| {
             if (drawEffortRow(effort, index)) picked = index;
@@ -560,7 +611,8 @@ fn labelOpts(font: dvui.Font, color: dvui.Color) dvui.Options {
     };
 }
 
-/// The model list's scroll area, its bar beside the rows. On the frame a bar
+/// A list's scroll area (the models, the reasoning levels), its bar beside the
+/// rows. On the frame a bar
 /// first shows, dvui places it at `ScrollBarWidget.defaults`' size (10 logical
 /// px) and only rounds that up to whole physical pixels once it has measured
 /// the bar, so at 1.75 a new bar's 17.5 px start on half a pixel and snap to
@@ -669,7 +721,7 @@ fn drawProvider(provider: AgentPicker.Provider, index: usize, selected: bool) bo
 fn drawProviderButton(provider: AgentPicker.Provider, index: usize, selected: bool, square: ds.Square) bool {
     const theme = tokens.current;
     var button: dvui.ButtonWidget = undefined;
-    button.init(@src(), .{ .draw_focus = false }, .{
+    button.init(@src(), .{ .draw_focus = ds.focusVisible() }, .{
         .id_extra = index,
         .tag = if (index < max_providers) provider_tags[index] else null,
         .corners = dvui.CornerRect.round(theme.radius_md),
@@ -679,6 +731,7 @@ fn drawProviderButton(provider: AgentPicker.Provider, index: usize, selected: bo
         .max_size_content = .size(.{ .w = square.content, .h = square.content }),
     });
     defer button.deinit();
+    defer button.drawFocus();
     button.processEvents();
     button.data().borderAndBackground(.{ .fill_color = .{ .color = ghostFill(&button, selected) } });
 
@@ -711,13 +764,14 @@ fn drawModelRow(model: AgentPicker.Model, model_index: usize, highlighted: bool,
     const theme = tokens.current;
     const content_height = modelRowHeight(model) - 2 * theme.space_2xs;
     var button: dvui.ButtonWidget = undefined;
-    button.init(@src(), .{ .draw_focus = false }, rowOpts(
+    button.init(@src(), .{ .draw_focus = ds.focusVisible() }, rowOpts(
         model_index,
         if (model_index < max_models) model_tags[model_index] else null,
         content_height,
         ds.paddingXY(theme.space_sm, theme.space_2xs),
     ));
     defer button.deinit();
+    defer button.drawFocus();
     button.processEvents();
 
     // The pointer moves the highlight only when it moves, so a pointer resting
@@ -746,7 +800,8 @@ fn drawModelRow(model: AgentPicker.Model, model_index: usize, highlighted: bool,
             }
         }
     }
-    if (model.detail.len > 0) ds.tooltip(@src(), rect).text(model.detail).draw();
+    const tip = if (model.tooltip.len > 0) model.tooltip else model.detail;
+    if (tip.len > 0) ds.tooltip(@src(), rect).text(tip).draw();
     return .{ .clicked = button.clicked(), .pointed = pointed };
 }
 
@@ -765,8 +820,9 @@ fn drawMoreRow() bool {
     const theme = tokens.current;
     const content_height = theme.chrome_control_height - 2 * theme.space_2xs;
     var button: dvui.ButtonWidget = undefined;
-    button.init(@src(), .{ .draw_focus = false }, rowOpts(0, more_tag, content_height, ds.paddingXY(theme.space_sm, theme.space_2xs)));
+    button.init(@src(), .{ .draw_focus = ds.focusVisible() }, rowOpts(0, more_tag, content_height, ds.paddingXY(theme.space_sm, theme.space_2xs)));
     defer button.deinit();
+    defer button.drawFocus();
     button.processEvents();
     button.data().borderAndBackground(.{ .fill_color = .{ .color = ghostFill(&button, false) } });
     var line = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_2xs }, bareOpts(.both));
@@ -780,13 +836,14 @@ fn drawEffortRow(effort: AgentPicker.Effort, index: usize) bool {
     const theme = tokens.current;
     const content_height = theme.chrome_control_height - 2 * theme.space_2xs;
     var button: dvui.ButtonWidget = undefined;
-    button.init(@src(), .{ .draw_focus = false }, rowOpts(
+    button.init(@src(), .{ .draw_focus = ds.focusVisible() }, rowOpts(
         index,
         if (index < max_efforts) effort_tags[index] else null,
         content_height,
         ds.paddingXY(theme.space_sm, theme.space_2xs),
     ));
     defer button.deinit();
+    defer button.drawFocus();
     button.processEvents();
     button.data().borderAndBackground(.{ .fill_color = .{ .color = ghostFill(&button, false) } });
     var line = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, bareOpts(.both));
@@ -841,7 +898,7 @@ fn drawModes(list: []const AgentPicker.Mode) ?usize {
     for (list, 0..) |mode, index| {
         const colors = modeColors(mode);
         var button: dvui.ButtonWidget = undefined;
-        button.init(@src(), .{ .draw_focus = false }, .{
+        button.init(@src(), .{ .draw_focus = ds.focusVisible() }, .{
             .id_extra = index,
             .tag = if (index < max_modes) mode_tags[index] else null,
             .corners = dvui.CornerRect.round(theme.radius_sm),
@@ -851,6 +908,7 @@ fn drawModes(list: []const AgentPicker.Mode) ?usize {
             .max_size_content = .height(segment_height),
         });
         defer button.deinit();
+        defer button.drawFocus();
         button.processEvents();
         const fill = if (button.hover and !mode.checked) colors.fill_hover else colors.fill;
         if (fill.a > 0) {
@@ -863,16 +921,47 @@ fn drawModes(list: []const AgentPicker.Mode) ?usize {
     return picked;
 }
 
+/// The switch under the modes, one control tall, its line beside it or under
+/// it when the row has no room for both (as the footer's note).
+fn drawOption(choice: AgentPicker.Option) bool {
+    const theme = tokens.current;
+    const detail_font = ds.font(theme.font_size_xs);
+    const detail_opts = labelOpts(detail_font, theme.text_muted).override(.{ .tag = option_detail_tag });
+    var on = choice.on;
+    var changed = false;
+    var beside = false;
+    {
+        var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_sm }, bareOpts(.horizontal).override(.{
+            .min_size_content = .{ .h = theme.chrome_control_height },
+        }));
+        defer row.deinit();
+        var holder = dvui.box(@src(), .{ .dir = .horizontal }, bareOpts(.none).override(.{ .gravity_y = 0.5, .tag = option_tag }));
+        changed = ds.toggle(@src(), &on).size(.sm).label(choice.label).draw();
+        const held = holder.data().rect.w;
+        holder.deinit();
+        beside = held + theme.space_sm + detail_font.textSize(choice.detail).w <= row.data().contentRect().w;
+        if (beside and choice.detail.len > 0) dvui.labelNoFmt(@src(), choice.detail, .{}, detail_opts.override(.{ .expand = .horizontal }));
+    }
+    if (!beside and choice.detail.len > 0) drawParagraph(@src(), choice.detail, theme.text_muted, option_detail_tag);
+    return changed;
+}
+
 /// The dim paragraph under the header, wrapped to the column.
 fn drawNotice(text: []const u8) void {
+    drawParagraph(@src(), text, tokens.current.text_muted, null);
+}
+
+/// Words in the small size, wrapped to the column: never cut.
+fn drawParagraph(src: std.builtin.SourceLocation, text: []const u8, color: dvui.Color, tag_name: ?[]const u8) void {
     const theme = tokens.current;
-    var layout = dvui.textLayout(@src(), .{ .break_lines = true }, .{
+    var layout = dvui.textLayout(src, .{ .break_lines = true }, .{
+        .tag = tag_name,
         .expand = .horizontal,
         .background = false,
         .padding = dvui.Rect.all(0),
         .margin = dvui.Rect.all(0),
         .font = ds.font(theme.font_size_xs),
-        .color_text = .{ .color = theme.text_muted },
+        .color_text = .{ .color = color },
     });
     defer layout.deinit();
     layout.addText(text, .{});
@@ -883,7 +972,8 @@ const SearchKeys = struct { up: usize = 0, down: usize = 0, enter: bool = false,
 /// The search field: a search glyph and a one-line entry in a `surface_1` box
 /// one control tall. Up, Down and Enter are taken before the entry sees them;
 /// everything else (Left and Right too) is the entry's. It keeps the keyboard
-/// while the popover has it, so typing anywhere in the picker lands here.
+/// while the popover has it, so typing anywhere in the picker lands here, until
+/// Tab moves on to the picker's other controls.
 fn drawSearch(buffer: *[64]u8, popover_id: dvui.Id) SearchKeys {
     const theme = tokens.current;
     const scale = ds.pixelScale();
@@ -961,10 +1051,23 @@ fn drawSearch(buffer: *[64]u8, popover_id: dvui.Id) SearchKeys {
     keys.query_changed = entry.text_changed;
 
     // Type-to-search: while this popover has the keyboard, the entry has it,
-    // whichever row was clicked last.
+    // whichever row was clicked last. Tab is the way out of it, to the rail,
+    // the rows and the footer's controls; a press of the mouse gives it back.
     const entry_id = entry.data().id;
-    if (dvui.focusedSubwindowId() == popover_id and dvui.focusedWidgetId() != entry_id) {
-        dvui.focusWidget(entry_id, popover_id, null);
+    const left_by_tab = dvui.dataGetPtrDefault(null, popover_id, "left_by_tab", bool, false);
+    if (dvui.focusedSubwindowId() == popover_id) {
+        for (dvui.events()) |*event| switch (event.evt) {
+            .key => |key| if (key.code == .tab and key.action == .down) {
+                left_by_tab.* = true;
+            },
+            .mouse => |mouse| if (mouse.action == .press) {
+                left_by_tab.* = false;
+            },
+            else => {},
+        };
+        // Past the last control dvui focuses nothing for one Tab, then starts
+        // over at the first: left alone too.
+        if (dvui.focusedWidgetId() != entry_id and !left_by_tab.*) dvui.focusWidget(entry_id, popover_id, null);
     }
     return keys;
 }

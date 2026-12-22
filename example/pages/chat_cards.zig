@@ -136,6 +136,17 @@ pub fn draw() void {
     if (ds.chat.screenshotCard(@src(), "preview after the change", screenshotSource()).maxWidth(280).draw()) screenshot_clicks += 1;
     dvui.label(@src(), "opened {d} time(s)", .{screenshot_clicks}, .{ .color_text = .{ .color = theme.text_muted }, .font = ds.font(theme.font_size_sm) });
 
+    // ─── Pictures side by side: a run of screenshots, wrapped to the page ────
+    ds.label(@src(), "Picture strip").style(.secondary).font(.heading).draw();
+    const strip_room = dvui.parentGet().data().contentRect().w;
+    if (ds.chat.pictureStrip(@src(), &.{
+        .{ .image = screenshotSource(), .caption = "Frame 30" },
+        .{ .image = screenshotSource(), .caption = "Frame 60", .hint = ".zigame/screenshots/frame-60.png" },
+        .{ .image = screenshotSource(), .caption = "Frame 90" },
+        .{ .image = screenshotSource(), .caption = "the corner, seen from behind the car" },
+        .{ .image = screenshotSource(), .caption = "Frame 150" },
+    }).room(strip_room).draw() != null) screenshot_clicks += 1;
+
     // ─── Plan ───────────────────────────────────────────────────────────────
     ds.label(@src(), "Plan").style(.secondary).font(.heading).draw();
     const plan = ds.chat.planCard(@src(), "Add a bouncing ball", plan_sample).draw();

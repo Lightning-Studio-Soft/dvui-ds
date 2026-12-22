@@ -24,6 +24,8 @@ var buffer: [512]u8 = @splat(0);
 const Config = struct {
     model_label: ?[]const u8 = null,
     busy: bool = false,
+    danger: bool = false,
+    icon: ?ds.Source = null,
     toggle_label: ?[]const u8 = null,
     toggle_on: bool = false,
 };
@@ -58,7 +60,7 @@ fn frame() !dvui.App.Result {
         .modelTag("composer.model")
         .toggleTag("composer.toggle")
         .busy(config.busy);
-    if (config.model_label) |text| composer = composer.modelLabel(text);
+    if (config.model_label) |text| composer = composer.modelLabel(text).modelIcon(config.icon).modelDanger(config.danger);
     if (config.toggle_label) |text| composer = composer.toggle(text, config.toggle_on);
     const result = composer.draw();
     seen.submitted = seen.submitted or result.submitted;
@@ -452,4 +454,50 @@ test "the composer's text is the same font as a chat message body" {
         }
     };
     _ = try dvui.testing.step(Local.once);
+}
+
+test "a pill longer than the row ends in an ellipsis inside the card, beside a whole send button, with its glyph or without" {
+    defer config = .{};
+    for (scales) |scale| {
+        for ([_]?ds.Source{ null, ds.Source.namedIcon("shield-off", ds.icons.shield_off) }) |icon| {
+            config = .{ .model_label = "Plan first · Opus 5.6 (1M) with a very long name · Extra high", .icon = icon, .danger = icon != null };
+            setText("");
+            var t = try dvui.testing.init(.{
+                .window_size = .{ .w = 260 * scale / 2, .h = 200 * scale / 2 },
+                .window_init_opts = .{ .theme = ds.tokens.dvuiTheme() },
+            });
+            defer t.deinit();
+            t.window.content_scale = scale / 2;
+            _ = try dvui.testing.step(frame);
+            try dvui.testing.settle(frame);
+            const pill = dvui.tagGet("composer.model") orelse return error.TagNotFound;
+            const send = dvui.tagGet("composer.send") orelse return error.TagNotFound;
+            const attach = dvui.tagGet("composer.attach") orelse return error.TagNotFound;
+            try std.testing.expect(pill.rect.x >= attach.rect.x + attach.rect.w - 0.5);
+            try std.testing.expect(pill.rect.x + pill.rect.w <= send.rect.x + 0.5);
+            try std.testing.expect(send.rect.x + send.rect.w <= 260 * scale);
+            // The button is a whole square: nothing squeezed it.
+            try std.testing.expectApproxEqAbs(send.rect.h, send.rect.w, 1);
+        }
+    }
+}
+
+test "the pill in danger opens the menu as it does at rest" {
+    defer config = .{};
+    config = .{ .model_label = "Opus 5", .danger = true, .icon = ds.Source.namedIcon("shield-off", ds.icons.shield_off) };
+    setText("");
+    var t = try dvui.testing.init(.{
+        .window_size = .{ .w = 420, .h = 200 },
+        .window_init_opts = .{ .theme = ds.tokens.dvuiTheme() },
+    });
+    defer t.deinit();
+    _ = try dvui.testing.step(frame);
+    try dvui.testing.settle(frame);
+    resetSeen();
+    try dvui.testing.moveTo("composer.model");
+    _ = try dvui.testing.step(frame);
+    try dvui.testing.click(.left);
+    _ = try dvui.testing.step(frame);
+    _ = try dvui.testing.step(frame);
+    try std.testing.expect(seen.model_clicked);
 }

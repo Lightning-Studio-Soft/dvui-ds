@@ -25,7 +25,7 @@ test "approvalCard: commands and paths render mono" {
     try std.testing.expect(widget.looksLikeCommandOrPath("zig build check"));
     try std.testing.expect(widget.looksLikeCommandOrPath("rm -rf build/"));
     try std.testing.expect(widget.looksLikeCommandOrPath("src/main.zig"));
-    try std.testing.expect(widget.looksLikeCommandOrPath("C:\\Users\\erick\\project"));
+    try std.testing.expect(widget.looksLikeCommandOrPath("C:\\work\\project"));
     try std.testing.expect(widget.looksLikeCommandOrPath("git commit -m \"msg\" --no-verify please"));
     try std.testing.expect(widget.looksLikeCommandOrPath("  npm install  "));
 }

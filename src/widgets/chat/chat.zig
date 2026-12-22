@@ -18,6 +18,8 @@ pub const PathFilter = @import("markdown.zig").PathFilter;
 pub const ImageResolver = @import("markdown.zig").ImageResolver;
 /// The file name a word names, punctuation stripped, or null.
 pub const pathIn = @import("markdown.zig").pathIn;
+/// A text's blocks as the renderer finds them (its images, for a viewer's next).
+pub const MarkdownBlocks = @import("markdown.zig").BlockIterator;
 
 pub const codeBlock = @import("code_block.zig").codeBlock;
 pub const CodeBlock = @import("code_block.zig").CodeBlock;
@@ -67,6 +69,11 @@ pub const questionOtherLabel = @import("question_card.zig").other_label;
 pub const screenshotCard = @import("screenshot_card.zig").screenshotCard;
 pub const ScreenshotCard = @import("screenshot_card.zig").ScreenshotCard;
 
+pub const pictureStrip = @import("picture_strip.zig").pictureStrip;
+pub const PictureStrip = @import("picture_strip.zig").PictureStrip;
+/// One picture of a strip.
+pub const StripPicture = @import("picture_strip.zig").Picture;
+
 pub const planCard = @import("plan_card.zig").planCard;
 pub const PlanCard = @import("plan_card.zig").PlanCard;
 pub const PlanChoice = @import("plan_card.zig").PlanChoice;
@@ -87,6 +94,7 @@ test {
     _ = @import("approval_card_tests.zig");
     _ = @import("question_card_tests.zig");
     _ = @import("screenshot_card_tests.zig");
+    _ = @import("picture_strip_tests.zig");
     _ = @import("plan_card_tests.zig");
     _ = @import("error_card_tests.zig");
     _ = @import("checkpoint_tests.zig");

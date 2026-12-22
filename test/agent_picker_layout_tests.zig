@@ -52,6 +52,8 @@ var picker_width: f32 = ds.chat.agentPickerDefaultWidth;
 var search: [64]u8 = @splat(0);
 var show_more = false;
 var model_list: []const Picker.Model = &models;
+var alert: []const u8 = "";
+var option: ?Picker.Option = null;
 var last_action: Picker.Action = .none;
 var action_count: usize = 0;
 
@@ -62,6 +64,8 @@ fn reset() void {
     search = @splat(0);
     show_more = false;
     model_list = &models;
+    alert = "";
+    option = null;
     last_action = .none;
     action_count = 0;
 }
@@ -92,6 +96,8 @@ fn frame() !dvui.App.Result {
         .models(model_list, &show_more)
         .efforts(&efforts, "gpt-5.5")
         .modes(&modes, "Edits stay in this project")
+        .alert(alert)
+        .option(option)
         .draw();
     if (action != .none) {
         last_action = action;
@@ -583,5 +589,115 @@ test "the model list's scrollbar is whole from the first frame it shows, in the 
     if (cut != 0) {
         std.debug.print("{d} of {d} placements cut a new bar short\n", .{ cut, editor_scales.len * widths });
         return error.ScrollbarCutShort;
+    }
+}
+
+const plan_option: Picker.Option = .{ .label = "Plan first", .detail = "Nothing changes until you approve the agent's plan" };
+const alert_words = "Every permission prompt is skipped: commands, edits and downloads run without asking. Ask first turns it off.";
+
+test "the option and the alert are there only when set, and a click on the option reports it, changing nothing itself" {
+    for ([_]f32{ 1.0, 1.75 }) |scale| {
+        var t = try open(scale);
+        defer t.deinit();
+        try std.testing.expect(!present("agent-picker.option"));
+        try std.testing.expect(!present("agent-picker.alert"));
+        option = plan_option;
+        alert = alert_words;
+        try steps(3);
+        try std.testing.expect(present("agent-picker.option"));
+        try std.testing.expect(present("agent-picker.option.detail"));
+        try std.testing.expect(present("agent-picker.alert"));
+        try clickTag("agent-picker.option");
+        try std.testing.expectEqual(Picker.Action{ .option = {} }, last_action);
+        try std.testing.expectEqual(@as(usize, 1), action_count);
+        try std.testing.expect(!option.?.on);
+    }
+}
+
+test "with the option and the alert the card stays within its height and every line of the footer is inside it" {
+    for (scales) |scale| {
+        for ([_]f32{ ds.chat.agentPickerDefaultWidth, 320 }) |wide| {
+            var t = try open(scale);
+            defer t.deinit();
+            picker_width = wide;
+            option = plan_option;
+            alert = alert_words;
+            try steps(6);
+            const card = dvui.tagGet("agent-picker") orelse return error.TagNotFound;
+            try std.testing.expect(card.rect.h <= max_height * scale + 1);
+            for ([_][]const u8{ "agent-picker.mode.0", "agent-picker.mode.1", "agent-picker.alert", "agent-picker.option", "agent-picker.option.detail" }) |tag| {
+                const part = dvui.tagGet(tag) orelse return error.TagNotFound;
+                const inside = part.rect.x >= card.rect.x and part.rect.y >= card.rect.y and
+                    part.rect.x + part.rect.w <= card.rect.x + card.rect.w + 0.5 and part.rect.y + part.rect.h <= card.rect.y + card.rect.h + 0.5;
+                if (!inside) {
+                    std.debug.print("{s} leaves the card at {d}, {d} wide\n", .{ tag, scale, wide });
+                    return error.OutsideTheCard;
+                }
+            }
+        }
+    }
+}
+
+/// Tab until the keyboard is on `tag`.
+fn tabTo(tag: []const u8) !void {
+    for (0..60) |_| {
+        const found = dvui.tagGet(tag) orelse return error.TagNotFound;
+        const panel = dvui.currentWindow().subwindows.focused() orelse return error.NoFocus;
+        if (panel.focused_widget_id == found.id) return;
+        try press(.tab);
+    }
+    std.debug.print("Tab never reached {s}\n", .{tag});
+    return error.NotOnTheKeyboard;
+}
+
+test "Tab leaves the search for every other control, Space presses it, and a click gives typing back to the search" {
+    var t = try open(1.75);
+    defer t.deinit();
+    option = plan_option;
+    try steps(3);
+    try tabTo("agent-picker.mode.1");
+    try press(.space);
+    try std.testing.expectEqual(Picker.Action{ .mode = 1 }, last_action);
+    try tabTo("agent-picker.effort.0");
+    try press(.enter);
+    try std.testing.expectEqual(Picker.Action{ .effort = 0 }, last_action);
+    try tabTo("agent-picker.provider.0");
+    try tabTo("agent-picker.model.1");
+    try press(.space);
+    try std.testing.expectEqual(Picker.Action{ .model = 1 }, last_action);
+    try std.testing.expectEqualStrings("", query());
+    // Back in the search by Tab, and typing filters again.
+    try tabTo("agent-picker.search");
+    try typeText("mini");
+    try std.testing.expectEqualStrings("mini", query());
+    // A click on a row gives the search the keyboard, as it always did.
+    try tabTo("agent-picker.mode.0");
+    try clickTag("agent-picker.model.1");
+    try typeText("x");
+    try std.testing.expectEqualStrings("minix", query());
+}
+
+test "in a short window every reasoning level is still reached: the levels scroll above the footer, never under it" {
+    for (scales) |scale| {
+        var t = try open(scale);
+        defer t.deinit();
+        option = plan_option;
+        alert = alert_words;
+        max_height = 300;
+        try steps(6);
+        // Roll the wheel over the levels until the last one is in view.
+        try dvui.testing.moveTo("agent-picker.effort.0");
+        try steps(1);
+        for (0..10) |_| {
+            _ = try dvui.currentWindow().addEventMouseWheel(-40, .vertical, null);
+            try steps(1);
+        }
+        try dvui.testing.settle(frame);
+        const last = dvui.tagGet("agent-picker.effort.4") orelse return error.TagNotFound;
+        const footer = dvui.tagGet("agent-picker.mode.0") orelse return error.TagNotFound;
+        try std.testing.expect(last.visible);
+        try std.testing.expect(last.rect.y + last.rect.h <= footer.rect.y);
+        try clickTag("agent-picker.effort.4");
+        try std.testing.expectEqual(Picker.Action{ .effort = 4 }, last_action);
     }
 }
