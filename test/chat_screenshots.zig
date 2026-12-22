@@ -223,7 +223,7 @@ test "chat composer" {
     try shots.captureDriven("chat_composer.png", 420, 250, 2.0, Local.frame, Local.hoverSend);
 }
 
-// The composer's five states, from the same page the storybook runs, at the two
+// The composer's states, from the same page the storybook runs, at the two
 // scales the chrome has to survive. 1.75 is a common laptop scale and
 // where a half-pixel inset shows.
 /// Click the last composer so the "focused" state in the fixture is real focus,
@@ -234,11 +234,11 @@ fn focusLastComposer() anyerror!void {
 }
 
 test "composer states at scale 1.0" {
-    try shots.captureDriven("composer_states_1x.png", 470, 700, 1.0, composer_demo.frame, focusLastComposer);
+    try shots.captureDriven("composer_states_1x.png", 470, 800, 1.0, composer_demo.frame, focusLastComposer);
 }
 
 test "composer states at scale 1.75" {
-    try shots.captureDriven("composer_states_175x.png", 470, 700, 1.75, composer_demo.frame, focusLastComposer);
+    try shots.captureDriven("composer_states_175x.png", 470, 800, 1.75, composer_demo.frame, focusLastComposer);
 }
 
 /// The agent picker as a host draws it: three providers (one not installed),
@@ -263,6 +263,7 @@ const PickerShot = struct {
         .{ .label = "Minimal" }, .{ .label = "Low" }, .{ .label = "Medium", .checked = true }, .{ .label = "High" }, .{ .label = "Extra high" },
     };
     const modes = [_]Picker.Mode{ .{ .label = "Ask first" }, .{ .label = "Skip prompts", .checked = true, .danger = true } };
+    const alert = "Every permission prompt is skipped: commands and edits run without asking. Ask first turns it off.";
     var search: [64]u8 = @splat(0);
     var show_more = false;
     var width: f32 = ds.chat.agentPickerDefaultWidth;
@@ -290,6 +291,8 @@ const PickerShot = struct {
             .models(&models, &show_more)
             .efforts(&efforts, "gpt-5.5")
             .modes(&modes, "Edits stay in this project")
+            .alert(alert)
+            .option(.{ .label = "Plan first", .detail = "Nothing changes until you approve the agent's plan", .on = true })
             .draw();
         return .ok;
     }

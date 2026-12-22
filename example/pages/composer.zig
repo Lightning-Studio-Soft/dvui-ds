@@ -11,6 +11,7 @@ var empty_buffer: [256]u8 = @splat(0);
 var one_line_buffer: [256]u8 = @splat(0);
 var three_line_buffer: [256]u8 = @splat(0);
 var busy_buffer: [256]u8 = @splat(0);
+var danger_buffer: [256]u8 = @splat(0);
 var focused_buffer: [256]u8 = @splat(0);
 
 const one_line = "make the ball red";
@@ -30,8 +31,11 @@ fn fill() void {
 /// What a state draws besides its text.
 const Extras = struct {
     model: ?[]const u8 = null,
-    /// The "Plan first" toggle chip, on or off; absent when null.
-    plan_first: ?bool = null,
+    icon: ?ds.Source = null,
+    danger: bool = false,
+    tooltip: []const u8 = "",
+    /// A toggle chip beside attach, on or off; absent when null.
+    toggle: ?bool = null,
     tag: ?[]const u8 = null,
 };
 
@@ -48,13 +52,13 @@ fn state(
     defer column.deinit();
     ds.label(@src(), caption).style(.muted).draw();
     var entry = ds.chat.composer(@src(), buffer).busy(is_busy).placeholder("Ask anything… (@ files, / commands)");
-    if (extras.model) |text| entry = entry.modelLabel(text);
-    if (extras.plan_first) |on| entry = entry.toggle("Plan first", on);
+    if (extras.model) |text| entry = entry.modelLabel(text).modelIcon(extras.icon).modelDanger(extras.danger).modelTooltip(extras.tooltip);
+    if (extras.toggle) |on| entry = entry.toggle("Web search", on);
     if (extras.tag) |name| entry = entry.tag(name);
     _ = entry.draw();
 }
 
-/// The five states, one under the other. Used by the page and by the fixtures.
+/// The states, one under the other. Used by the page and by the fixtures.
 pub fn states() void {
     fill();
     const theme = ds.tokens.current;
@@ -62,8 +66,9 @@ pub fn states() void {
     defer column.deinit();
 
     state(@src(), "empty", &empty_buffer, false, .{});
-    state(@src(), "one line, a model, Plan first off", &one_line_buffer, false, .{ .model = "Opus 4.1", .plan_first = false });
-    state(@src(), "three lines, Plan first on", &three_line_buffer, false, .{ .model = "gpt-5.5 · high", .plan_first = true });
+    state(@src(), "one line, a model, a toggle chip off", &one_line_buffer, false, .{ .model = "Opus 4.1", .toggle = false });
+    state(@src(), "three lines, a glyph for what is on", &three_line_buffer, false, .{ .model = "Plan first · GPT-5.5 · High", .icon = ds.Source.namedIcon("list-checks", ds.icons.list_checks) });
+    state(@src(), "danger: nothing asks first", &danger_buffer, false, .{ .model = "Opus 4.1", .danger = true, .icon = ds.Source.namedIcon("shield-off", ds.icons.shield_off), .tooltip = "Every permission prompt is skipped" });
     state(@src(), "busy", &busy_buffer, true, .{ .model = "Opus 4.1" });
     state(@src(), "focused", &focused_buffer, false, .{ .tag = "composer.focused" });
 }

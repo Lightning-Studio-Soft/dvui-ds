@@ -145,11 +145,39 @@ test "wrapOpts: pins min and max width to the natural width, height unbounded" {
     try std.testing.expectEqual(dvui.Options.Expand.horizontal, opts.expand.?);
 }
 
-test "the key hint names all three keys, for the send button's tooltip" {
+test "the key hints: Send names its two keys, Stop says what it does, its key and that Enter still sends" {
     try std.testing.expect(std.mem.find(u8, widget.hint_text, "Enter to send") != null);
     try std.testing.expect(std.mem.find(u8, widget.hint_text, "Shift+Enter") != null);
-    try std.testing.expect(std.mem.find(u8, widget.hint_text, "Esc") != null);
+    // Esc does nothing while there is nothing to stop.
+    try std.testing.expect(std.mem.find(u8, widget.hint_text, "Esc") == null);
+    try std.testing.expect(std.mem.find(u8, widget.stop_hint, "Stop") != null);
+    try std.testing.expect(std.mem.find(u8, widget.stop_hint, "Esc") != null);
+    try std.testing.expect(std.mem.find(u8, widget.stop_hint, "Enter still sends") != null);
     try std.testing.expectEqualStrings("Attach files", widget.attach_tooltip);
+}
+
+test "the pill's glyph, danger tint and tooltip are absent until set, and their setters copy on set" {
+    var buffer: [32]u8 = @splat(0);
+    const base = widget.composer(@src(), &buffer).modelLabel("Opus 5");
+    try std.testing.expect(base.model_icon == null);
+    try std.testing.expect(!base.model_danger);
+    try std.testing.expectEqualStrings("", base.model_tooltip);
+    const set = base.modelIcon(ds.Source.namedIcon("shield-off", ds.icons.shield_off)).modelDanger(true).modelTooltip("Nothing asks first");
+    try std.testing.expect(base.model_icon == null and !base.model_danger);
+    try std.testing.expect(set.model_icon != null and set.model_danger);
+    try std.testing.expectEqualStrings("Nothing asks first", set.model_tooltip);
+}
+
+test "pillColors: a ghost at rest, the danger tint in danger, whose words read at 4.5:1 at rest and under the pointer" {
+    const theme = tokens.current;
+    const calm = widget.pillColors(false);
+    try std.testing.expectEqual(dvui.Color.transparent, calm.fill);
+    try std.testing.expectEqual(theme.text_secondary, calm.text);
+    const danger = widget.pillColors(true);
+    try std.testing.expect(!std.meta.eql(dvui.Color.transparent, danger.fill));
+    try std.testing.expect(danger.fill.r > danger.fill.g and danger.fill.r > danger.fill.b);
+    try std.testing.expect(ds.contrastRatio(danger.text, danger.fill) >= 4.5);
+    try std.testing.expect(ds.contrastRatio(danger.text, danger.fill_hover) >= 4.5);
 }
 
 test "the toggle chip is absent until set, and its setters copy on set" {

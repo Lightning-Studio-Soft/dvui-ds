@@ -26,6 +26,7 @@ var open = false;
 var selected_provider: usize = 1;
 var search: [64]u8 = @splat(0);
 var show_more = false;
+var plan_first = false;
 
 fn check(comptime T: type, list: []T, index: usize) void {
     for (list, 0..) |*item, position| item.checked = position == index;
@@ -54,6 +55,8 @@ pub fn draw() void {
         .models(&models, &show_more)
         .efforts(&efforts, "gpt-5.5")
         .modes(&modes, "Edits stay in this project")
+        .alert(if (modes[1].checked) "Every permission prompt is skipped: commands and edits run without asking. Ask first turns it off." else "")
+        .option(.{ .label = "Plan first", .detail = "Nothing changes until you approve the agent's plan", .on = plan_first })
         .draw();
     switch (action) {
         .none => {},
@@ -65,5 +68,6 @@ pub fn draw() void {
         },
         .effort => |index| check(Picker.Effort, &efforts, index),
         .mode => |index| check(Picker.Mode, &modes, index),
+        .option => plan_first = !plan_first,
     }
 }
