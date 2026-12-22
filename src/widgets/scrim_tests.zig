@@ -1,4 +1,5 @@
 const std = @import("std");
+const dvui = @import("dvui");
 const scrim_mod = @import("scrim.zig");
 const tokens = @import("../tokens.zig");
 
@@ -9,6 +10,7 @@ test "scrim defaults: open, frosted when it can be, no area, no scene" {
     try std.testing.expect(layer.open_val);
     try std.testing.expect(!layer.is_solid);
     try std.testing.expect(layer.tag_val == null);
+    try std.testing.expectEqual(dvui.CornerRect.square, layer.corners_val);
 }
 
 test "scrim setters copy-on-set" {
@@ -18,6 +20,7 @@ test "scrim setters copy-on-set" {
         .open(false)
         .solid(true)
         .tag("sheet-scrim")
+        .corners(.round(8))
         .idExtra(2);
     try std.testing.expect(base.area == null);
     try std.testing.expect(base.open_val);
@@ -27,6 +30,8 @@ test "scrim setters copy-on-set" {
     try std.testing.expect(styled.is_solid);
     try std.testing.expectEqualStrings("sheet-scrim", styled.tag_val.?);
     try std.testing.expectEqual(@as(usize, 2), styled.id_extra);
+    try std.testing.expectEqual(dvui.CornerRect.round(8), styled.corners_val);
+    try std.testing.expectEqual(dvui.CornerRect.square, base.corners_val);
 }
 
 test "the solid scrim is darker than the dim over a blur, and both let the view through" {

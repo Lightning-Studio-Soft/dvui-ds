@@ -47,6 +47,7 @@ pub const Scrim = struct {
     backdrop: ?*dvui.BlurBackdrop = null,
     open_val: bool = true,
     is_solid: bool = false,
+    corners_val: dvui.CornerRect = .square,
     tag_val: ?[]const u8 = null,
     id_extra: usize = 0,
 
@@ -77,6 +78,14 @@ pub const Scrim = struct {
     pub fn solid(self: Scrim, value: bool) Scrim {
         var copy = self;
         copy.is_solid = value;
+        return copy;
+    }
+
+    /// The rounding of what it covers (`previewFrame`'s `corners()`), so a view
+    /// with rounded corners keeps them under a sheet. Square by default.
+    pub fn corners(self: Scrim, value: dvui.CornerRect) Scrim {
+        var copy = self;
+        copy.corners_val = value;
         return copy;
     }
 
@@ -122,9 +131,13 @@ pub const Scrim = struct {
         dvui.clipSet(covered);
         defer dvui.clipSet(previous_clip);
 
-        const frosted = paintFrost(self.backdrop, self.is_solid, covered, phase);
+        const rounded = self.corners_val.scale(dvui.windowNaturalScale(), dvui.CornerRect.Physical);
+        // A soft edge only where there is an arc to soften: a straight one is on
+        // a whole pixel, and the clip above ends it there.
+        const fade: f32 = if (std.meta.eql(self.corners_val, .square)) 0 else 1;
+        const frosted = paintFrost(self.backdrop, self.is_solid, covered, self.corners_val, fade, phase);
         const alpha: f32 = @floatFromInt(if (frosted) theme.scrim_alpha else theme.scrim_alpha_solid);
-        covered.fill(.{}, .{ .color = .{ .color = theme.scrim_color.opacity(alpha / 255.0 * phase) } });
+        covered.fill(rounded, .{ .color = .{ .color = theme.scrim_color.opacity(alpha / 255.0 * phase) }, .fade = fade });
         if (self.tag_val) |name| dvui.tag(name, .{ .id = layer.data().id, .rect = covered, .visible = true });
         return phase;
     }
@@ -132,7 +145,7 @@ pub const Scrim = struct {
 
 /// The captured view, blurred, over `covered` at `phase` opacity — the blur
 /// fades in with the scrim. Answers false when there is nothing to frost with.
-fn paintFrost(backdrop: ?*dvui.BlurBackdrop, solid: bool, covered: dvui.Rect.Physical, phase: f32) bool {
+fn paintFrost(backdrop: ?*dvui.BlurBackdrop, solid: bool, covered: dvui.Rect.Physical, corners: dvui.CornerRect, fade: f32, phase: f32) bool {
     if (solid) return false;
     const capture = backdrop orelse return false;
     const texture = capture.small orelse return false;
@@ -143,6 +156,8 @@ fn paintFrost(backdrop: ?*dvui.BlurBackdrop, solid: bool, covered: dvui.Rect.Phy
     dvui.renderTexture(texture, .{ .r = frosted, .s = dvui.windowNaturalScale() }, .{
         .uv_rect = capture.rect,
         .colormod = dvui.Color.white.opacity(phase),
+        .corners = corners,
+        .fade = fade,
     }) catch return false;
     return true;
 }
