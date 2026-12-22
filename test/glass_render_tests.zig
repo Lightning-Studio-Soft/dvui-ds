@@ -300,6 +300,52 @@ test "the glass hairline lands on whole physical pixels wherever the panel sits"
     }
 }
 
+// ─── the capture ─────────────────────────────────────────────────────────────
+
+/// A still scene, opened over a stack that holds something else every frame:
+/// what a host does that builds each frame in two passes.
+const Still = struct {
+    const stage: dvui.Rect = .{ .x = 0, .y = 0, .w = 200, .h = 100 };
+    var left_on_the_stack: u8 = 0;
+    var captures: u32 = 0;
+
+    fn frame() !dvui.App.Result {
+        const scene = open(ds.glassScene(@src()).rect(stage).witness(7));
+        captures += @intFromBool(scene.backdrop.?.dirty);
+        var page = dvui.box(@src(), .{}, .{ .rect = stage, .background = true, .color_fill = .{ .color = .white } });
+        page.deinit();
+        scene.end();
+        return .ok;
+    }
+
+    noinline fn open(plan: ds.GlassScene) ds.GlassSceneHandle {
+        fillStack();
+        return plan.begin();
+    }
+
+    noinline fn fillStack() void {
+        var bytes: [8192]u8 = undefined;
+        @memset(&bytes, left_on_the_stack);
+        std.mem.doNotOptimizeAway(&bytes);
+    }
+};
+
+test "a scene that does not change is captured once, whatever is left on the stack" {
+    var t = try dvui.testing.init(.{
+        .window_size = .{ .w = 200, .h = 100 },
+        .window_init_opts = .{ .theme = ds.tokens.dvuiTheme() },
+    });
+    defer t.deinit();
+    _ = try dvui.testing.step(Still.frame);
+    try dvui.testing.settle(Still.frame);
+    Still.captures = 0;
+    for (1..9) |round| {
+        Still.left_on_the_stack = @intCast(round * 17);
+        _ = try dvui.testing.step(Still.frame);
+    }
+    try std.testing.expectEqual(@as(u32, 0), Still.captures);
+}
+
 // ─── the scrim ───────────────────────────────────────────────────────────────
 
 /// Black and white bars behind a scrim: the frosted one softens their edges,

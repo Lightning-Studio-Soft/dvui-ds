@@ -100,10 +100,19 @@ pub const GlassScene = struct {
         const area = self.area orelse return .{ .backdrop = null };
         const capture = dvui.BlurBackdrop.get(self.src);
         capture.radius_px = (self.blur_val orelse tokens.current.glass_blur) * pixels.pixelScale();
-        capture.init(area, .{ self.witness_val, capture.radius_px });
+        capture.init(area, captureKey(self.witness_val, capture.radius_px));
         return .{ .backdrop = capture };
     }
 };
+
+/// What makes a capture stale besides its rect. **Two numbers of one size**:
+/// dvui hashes the bytes of what it is handed, and the padding behind an `f32`
+/// beside a `u64` is whatever the stack held. A key with padding was new each
+/// time a frame asked from somewhere else, so a host that builds its frames in
+/// two passes blurred a still view again in every one.
+fn captureKey(witness: u64, radius_px: f32) [2]u64 {
+    return .{ witness, @as(u32, @bitCast(radius_px)) };
+}
 
 /// A capture in progress. Hand it to every panel with
 /// `ds.glass(...).scene(scene)`, then `end()` it once those panels are drawn —
@@ -274,7 +283,7 @@ pub const Glass = struct {
         capture.radius_px = (self.blur_val orelse tokens.current.glass_blur) * scale;
         // The *same* snapped rect the panel will use, or the blur is captured
         // from one rectangle and drawn into another a fraction of a pixel away.
-        capture.init(snapRect(panel, scale), .{ self.witness_val, capture.radius_px });
+        capture.init(snapRect(panel, scale), captureKey(self.witness_val, capture.radius_px));
         copy.backdrop = capture;
         copy.owns_backdrop = true;
         return copy;
