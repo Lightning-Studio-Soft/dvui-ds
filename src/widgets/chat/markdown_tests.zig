@@ -616,3 +616,21 @@ test "inline: every run is a slice of the input, so nothing is dropped" {
     try std.testing.expectEqual(text.len - 12 - "v".len, covered);
     try expectRun(runs[runs.len - 1], " ** ` [ end", plain);
 }
+
+test "blocks: images one after another, on their own lines or on one, are one block each" {
+    var storage: [8]Block = undefined;
+    const blocks = collectBlocks(
+        \\![Front](a.png)
+        \\![Back](b.png) ![Side](c.png)
+        \\
+        \\![Top](d.png)
+        \\![not](one.png) of them
+    , &storage);
+    try std.testing.expectEqual(@as(usize, 5), blocks.len);
+    for (blocks[0..4], [_][]const u8{ "a.png", "b.png", "c.png", "d.png" }, [_][]const u8{ "Front", "Back", "Side", "Top" }) |block, url, alt| {
+        try std.testing.expectEqual(md.BlockKind.image, block.kind);
+        try std.testing.expectEqualStrings(url, block.url);
+        try std.testing.expectEqualStrings(alt, block.text);
+    }
+    try std.testing.expectEqual(md.BlockKind.paragraph, blocks[4].kind);
+}

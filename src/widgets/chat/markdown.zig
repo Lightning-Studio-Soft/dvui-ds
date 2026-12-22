@@ -15,10 +15,13 @@
 ///                             the first row its header, every row a line of equal
 ///                             cells (at most `max_table_columns`); pipe lines with no
 ///                             separator stay a paragraph
-///     `![alt](target)`        a line that is only an image: the picture the caller's
-///                             `images` resolver finds for `target`, at its own size and
-///                             never wider than the text; a muted line naming the
-///                             target when there is none
+///     `![alt](target)`        a line that is only an image (or several): the picture
+///                             the caller's `images` resolver finds for `target`, at
+///                             its own size and never wider than the text; two or more
+///                             one after another stand side by side
+///                             (`picture_strip.zig`); a muted line naming the target
+///                             when there is none. With `clicked`, a click on a picture
+///                             reports its target.
 ///     anything else           a paragraph; single newlines soft-wrap
 ///   Inline (inside paragraphs, headings, list items and table cells):
 ///     **bold**, *italic*, `code` (mono on `surface_2`, wraps to a fresh line as a
@@ -39,6 +42,7 @@ const dvui = @import("dvui");
 const ds = @import("../../ds.zig");
 const tokens = @import("../../tokens.zig");
 const code_block = @import("code_block.zig");
+const picture_strip = @import("picture_strip.zig");
 
 pub fn markdown(src: std.builtin.SourceLocation, text: []const u8) Markdown {
     return .{ .src = src, .text = text };
@@ -51,6 +55,7 @@ pub const Markdown = struct {
     path_filter: ?PathFilter = null,
     image_resolver: ?ImageResolver = null,
     clicked_target: ?*[]const u8 = null,
+    image_room: ?f32 = null,
 
     /// **Paths are links**: a word, or a code chip, that looks like a file name
     /// (`pathIn`) and that `filter` accepts is drawn as a link and, with `clicked`,
@@ -67,6 +72,15 @@ pub const Markdown = struct {
     pub fn images(self: Markdown, resolver: ImageResolver) Markdown {
         var copy = self;
         copy.image_resolver = resolver;
+        return copy;
+    }
+
+    /// How wide the pictures may be, logical px, in a box that is as wide as what
+    /// is in it (a message hugs its text): without it they take the width the box
+    /// has, which there is the words'.
+    pub fn imageRoom(self: Markdown, width: f32) Markdown {
+        var copy = self;
+        copy.image_room = width;
         return copy;
     }
 
@@ -96,7 +110,7 @@ pub const Markdown = struct {
         var box = dvui.box(self.src, .{ .dir = .vertical, .gap = theme.space_sm }, ds.snapHeightOpts(self.src, self.id_extra));
         defer box.deinit();
         const links: Links = .{ .filter = self.path_filter, .clicked = self.clicked_target };
-        const room = box.data().contentRect().w;
+        const room = self.image_room orelse box.data().contentRect().w;
 
         var blocks = BlockIterator.init(self.text);
         var index: usize = 0;
@@ -106,7 +120,31 @@ pub const Markdown = struct {
                 .heading => drawRuns(@src(), index, block.text, headingFont(block.level), theme.text_primary, links, .{}),
                 .bullet, .ordered => drawListItem(index, block, links),
                 .table => drawTable(index, block.text, links),
-                .image => drawImage(index, block, self.image_resolver, room),
+                .image => {
+                    var row: ImageRow = .{};
+                    if (!row.add(block, self.image_resolver)) {
+                        drawMissingImage(index, block);
+                        continue;
+                    }
+                    // The pictures right after it stand beside it.
+                    const first = index;
+                    while (row.count < ImageRow.most) {
+                        var ahead = blocks;
+                        const next = ahead.next() orelse break;
+                        if (next.kind != .image or !row.add(next, self.image_resolver)) break;
+                        blocks = ahead;
+                        index += 1;
+                    }
+                    const picked = if (row.count == 1)
+                        drawImage(first, row.pictures[0].image, room, self.clicked_target != null)
+                    else if (picture_strip.pictureStrip(@src(), row.pictures[0..row.count]).room(room).idExtra(first).draw()) |at|
+                        at
+                    else
+                        null;
+                    if (picked) |at| if (self.clicked_target) |target| {
+                        target.* = row.targets[at];
+                    };
+                },
                 .code => {
                     // The markdown widget is the code block's caller, so it owns the
                     // clipboard side of the Copy contract: exactly the fenced body —
@@ -362,24 +400,49 @@ fn drawTable(index: usize, text: []const u8, links: Links) void {
     }
 }
 
-/// An image block: the resolver's picture at its own size (one image pixel to
-/// one physical pixel), narrowed to the room the text has; or, when there is no
-/// picture, a muted line naming the target so the reader knows what is missing.
-fn drawImage(index: usize, block: Block, resolver: ?ImageResolver, room: f32) void {
-    const theme = tokens.current;
-    if (resolver) |images| {
-        if (images.resolve(images.context, block.url)) |source| {
-            const natural = ds.imageNaturalSize(source) catch missing_image_size;
-            _ = dvui.image(@src(), .{ .source = source, .shrink = .ratio }, .{
-                .id_extra = index,
-                .name = "image",
-                .min_size_content = ds.imageFitWidth(natural, room),
-                .corners = dvui.CornerRect.round(theme.radius_sm),
-                .gravity_x = 0,
-            });
-            return;
-        }
+/// The image blocks one after another in a text, as far as the resolver finds
+/// their pictures: two or more stand side by side (`picture_strip.zig`), each
+/// with its alt text under it.
+const ImageRow = struct {
+    /// More than this start another row of pictures.
+    const most = 24;
+
+    pictures: [most]picture_strip.Picture = undefined,
+    targets: [most][]const u8 = undefined,
+    count: usize = 0,
+
+    /// Take `block`'s picture; false when there is none.
+    fn add(self: *ImageRow, block: Block, resolver: ?ImageResolver) bool {
+        const images = resolver orelse return false;
+        const source = images.resolve(images.context, block.url) orelse return false;
+        self.pictures[self.count] = .{ .image = .{ .kind = .{ .image = source } }, .caption = block.text, .hint = block.url };
+        self.targets[self.count] = block.url;
+        self.count += 1;
+        return true;
     }
+};
+
+/// One picture on its own: at its own size (one image pixel to one physical
+/// pixel), narrowed to the room the text has. Its place in the row (0) when it
+/// is `clickable` and was clicked.
+fn drawImage(index: usize, image: ds.Source, room: f32, clickable: bool) ?usize {
+    const theme = tokens.current;
+    const source = image.kind.image;
+    const natural = ds.imageNaturalSize(source) catch missing_image_size;
+    var picture = dvui.image(@src(), .{ .source = source, .shrink = .ratio }, .{
+        .id_extra = index,
+        .name = "image",
+        .min_size_content = ds.imageFitWidth(natural, room),
+        .corners = dvui.CornerRect.round(theme.radius_sm),
+        .gravity_x = 0,
+    });
+    return if (clickable and dvui.clicked(&picture, .{})) 0 else null;
+}
+
+/// An image block with no picture: a muted line naming the target, so the
+/// reader knows what is missing.
+fn drawMissingImage(index: usize, block: Block) void {
+    const theme = tokens.current;
     var row = dvui.box(@src(), .{ .dir = .horizontal, .gap = theme.space_2xs }, .{ .id_extra = index });
     defer row.deinit();
     ds.icon(@src(), ds.Source.namedIcon("image-off", ds.icons.image_off)).style(.muted).size(.sm).draw();
@@ -827,6 +890,8 @@ fn lineAt(text: []const u8, start: usize) Line {
         info.kind = .image;
         info.alt = image.alt;
         info.url = image.url;
+        // Another one after it on this line is the next block.
+        if (image.end < std.mem.trimEnd(u8, rest, " \t").len) info.next = info.content_start + image.end;
         return info;
     }
 
@@ -861,17 +926,22 @@ fn lineAt(text: []const u8, start: usize) Line {
     return info;
 }
 
-const ImageLine = struct { alt: []const u8, url: []const u8 };
+/// `end` is where the first image of the line ends, from the line's start.
+const ImageLine = struct { alt: []const u8, url: []const u8, end: usize };
 
-/// `![alt](target)` and nothing else on the line (trailing blanks aside).
+/// `![alt](target)`, one or several, and nothing else on the line (blanks
+/// aside): the first of them.
 fn imageLine(rest: []const u8) ?ImageLine {
     const line = std.mem.trimEnd(u8, rest, " \t");
-    if (!std.mem.startsWith(u8, line, "![") or line[line.len - 1] != ')') return null;
+    if (!std.mem.startsWith(u8, line, "![")) return null;
     const close = std.mem.findScalarPos(u8, line, 2, ']') orelse return null;
     if (close + 1 >= line.len or line[close + 1] != '(') return null;
-    const url = std.mem.trim(u8, line[close + 2 .. line.len - 1], " \t");
-    if (url.len == 0 or std.mem.findAny(u8, url, " ()") != null) return null;
-    return .{ .alt = line[2..close], .url = url };
+    const end = std.mem.findScalarPos(u8, line, close + 2, ')') orelse return null;
+    const url = std.mem.trim(u8, line[close + 2 .. end], " \t");
+    if (url.len == 0 or std.mem.findAny(u8, url, " (") != null) return null;
+    const after = std.mem.trimStart(u8, line[end + 1 ..], " \t");
+    if (after.len > 0 and imageLine(after) == null) return null;
+    return .{ .alt = line[2..close], .url = url, .end = end + 1 };
 }
 
 /// Index of the first non-space character at or after `from`.

@@ -109,7 +109,7 @@ pub const Message = struct {
         switch (self.role) {
             .user => drawPlain(@src(), self.text, theme.text_primary),
             .assistant => if (self.render_markdown)
-                self.markdownBody().draw()
+                self.markdownBody(available).draw()
             else
                 drawPlain(@src(), self.text, theme.text_secondary),
             .system => {},
@@ -119,8 +119,10 @@ pub const Message = struct {
     }
 
     /// The reply as Markdown, with the caller's links and pictures.
-    fn markdownBody(self: Message) markdown_mod.Markdown {
+    fn markdownBody(self: Message, available: f32) markdown_mod.Markdown {
         var body = markdown_mod.markdown(@src(), self.text);
+        // The block hugs its text; its pictures take what it may grow to.
+        if (available > 0) body = body.imageRoom(maxWidth(available, self.role));
         if (self.path_filter) |filter| body = body.paths(filter);
         if (self.image_resolver) |resolver| body = body.images(resolver);
         if (self.clicked_target) |target| body = body.clicked(target);

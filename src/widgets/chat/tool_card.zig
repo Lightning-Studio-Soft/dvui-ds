@@ -173,6 +173,7 @@ pub const ToolCard = struct {
             dvui.labelNoFmt(@src(), self.details_text, .{}, .{
                 .color_text = .{ .color = theme.text_secondary },
                 .font = monoFont(theme.font_size_sm),
+                .expand = .horizontal,
             });
         }
     }
