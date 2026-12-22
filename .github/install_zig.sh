@@ -37,8 +37,9 @@ cd "$HOME/zig"
 fetch "$sum" "$asset" \
   "https://github.com/Lightning-Studio-Soft/zigame/releases/download/zig-${version%%+*}/$asset" \
   "https://ziglang.org/builds/$asset"
+# Git Bash's own tar cannot read a zip; Windows' can.
 case "$ext" in
-  zip) unzip -q "$asset" ;;
+  zip) /c/Windows/System32/tar.exe -xf "$asset" ;;
   tar.xz) tar -xf "$asset" ;;
 esac
 rm -f "$asset"
