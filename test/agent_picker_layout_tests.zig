@@ -52,6 +52,7 @@ var picker_width: f32 = ds.chat.agentPickerDefaultWidth;
 var search: [64]u8 = @splat(0);
 var show_more = false;
 var model_list: []const Picker.Model = &models;
+var list_of: Picker.List = .{};
 var alert: []const u8 = "";
 var option: ?Picker.Option = null;
 var last_action: Picker.Action = .none;
@@ -64,6 +65,7 @@ fn reset() void {
     search = @splat(0);
     show_more = false;
     model_list = &models;
+    list_of = .{};
     alert = "";
     option = null;
     last_action = .none;
@@ -94,6 +96,7 @@ fn frame() !dvui.App.Result {
         .notice("Models come from the list bundled with this version. A change applies from the next turn.")
         .search(&search)
         .models(model_list, &show_more)
+        .listOf(list_of)
         .efforts(&efforts, "gpt-5.5")
         .modes(&modes, "Edits stay in this project")
         .alert(alert)
@@ -256,6 +259,52 @@ test "Enter after a search picks the first match, by its index in the slice" {
     try typeText("codex");
     try press(.enter);
     try std.testing.expectEqual(Picker.Action{ .model = 2 }, last_action);
+}
+
+/// Whether a tooltip is up while the pointer rests on `tag`.
+fn tooltipOn(tag: []const u8, scale: f32) !bool {
+    try dvui.testing.moveTo(tag);
+    try dvui.testing.settle(frame);
+    try steps(30);
+    dvui.debug.captureFrame();
+    try steps(2);
+    defer dvui.debug.clearCaptures(std.testing.allocator);
+    const nodes = try lint.snapshot(std.testing.allocator, scale);
+    defer std.testing.allocator.free(nodes);
+    for (nodes) |node| if (std.mem.indexOf(u8, node.name, "ooltip") != null) return true;
+    return false;
+}
+
+test "a rail button's tooltip is its name; the selected one's name is the title, and nothing covers the notice" {
+    for (scales) |scale| {
+        var t = try open(scale);
+        defer t.deinit();
+        try std.testing.expect(try tooltipOn(ds.chat.agentPickerProviderTags[0], scale));
+        try std.testing.expect(!try tooltipOn(ds.chat.agentPickerProviderTags[1], scale));
+    }
+}
+
+/// More rows than there are tags for.
+const many_accounts = blk: {
+    @setEvalBranchQuota(20_000);
+    var list: [60]Picker.Model = undefined;
+    for (&list, 0..) |*row, index| row.* = .{ .label = std.fmt.comptimePrint("Account {d}", .{index}) };
+    break :blk list;
+};
+
+test "a list the caller searches is listed whole, whatever is typed, and Enter takes the best" {
+    var t = try open(1);
+    defer t.deinit();
+    model_list = &many_accounts;
+    list_of = .{ .search = "Search accounts…", .nothing = "No account matches", .searched = true };
+    try typeText("nobody is called this");
+    try std.testing.expect(present(ds.chat.agentPickerModelTags[0]));
+    try press(.enter);
+    try std.testing.expectEqual(Picker.Action{ .model = 0 }, last_action);
+    // Up from the first is the last one there is.
+    try press(.up);
+    try press(.enter);
+    try std.testing.expectEqual(Picker.Action{ .model = many_accounts.len - 1 }, last_action);
 }
 
 test "Left and Right stay with the search field" {

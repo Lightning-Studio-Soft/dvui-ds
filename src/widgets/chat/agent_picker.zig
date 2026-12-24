@@ -4,12 +4,16 @@
 ///
 ///   - Left rail: one glyph button per provider (`providers`), the selected one
 ///     raised with an accent bar on its left, one not installed dimmed; the
-///     tooltip is its name. Clicking one reports `.provider`.
+///     tooltip is its name. The selected one has none under a `title`, which
+///     says its name beside it: the pointer rests there after the click, and
+///     the bubble would lie over the notice. Clicking one reports `.provider`.
 ///   - Right of the rail, top: the `title` (the CLI's name) and a dim
 ///     `subtitle` ("0.160.0 · bundled list"), then an optional dim `notice`
 ///     paragraph that wraps.
 ///   - Search field ("Search models…") over the caller's buffer. It holds the
 ///     keyboard while the picker is open, so typing anywhere in it searches.
+///     The list can hold something else than models (`listOf`): the field says
+///     what, and the caller may do the searching.
 ///   - Models: filtered by the search (a case-insensitive substring of label or
 ///     detail); the checked one has a check mark; a detail is dim on its second
 ///     line, and whole in a tooltip. Hidden models wait behind a "Show more" row
@@ -38,8 +42,7 @@
 /// the index in the slice passed), `agent-picker.more`,
 /// `agent-picker.effort.N`, `agent-picker.mode.N`, `agent-picker.alert`,
 /// `agent-picker.option`. Rows past each table's end
-/// (`max_providers`, `max_models`, `max_efforts`, `max_modes`) are untagged;
-/// at most `max_models` models are listed.
+/// (`max_providers`, `max_models`, `max_efforts`, `max_modes`) are untagged.
 ///
 /// Usage:
 ///   if (picker_open) {
@@ -68,8 +71,8 @@ const tokens = @import("../../tokens.zig");
 const popover_widget = @import("../popover.zig");
 const pixels = @import("../../helpers/pixels.zig");
 
-/// How many rows of each kind get a tag (and, for models, are listed).
-pub const max_providers = 8;
+/// How many rows of each kind get a tag.
+pub const max_providers = 12;
 pub const max_models = 48;
 pub const max_efforts = 8;
 pub const max_modes = 4;
@@ -124,6 +127,15 @@ pub const AgentPicker = struct {
     pub const Mode = struct { label: []const u8, checked: bool = false, danger: bool = false };
     /// A switch under the modes, and what it does in one dim line.
     pub const Option = struct { label: []const u8, detail: []const u8 = "", on: bool = false };
+    /// What the list holds, when it is not models (`listOf`).
+    pub const List = struct {
+        /// The search field's own words while it is empty.
+        search: []const u8 = search_placeholder,
+        /// What an empty list says.
+        nothing: []const u8 = no_match_text,
+        /// The caller searched: every row passed is listed, whatever is typed.
+        searched: bool = false,
+    };
     /// What the picker reported this frame; each index is into the slice
     /// passed. `option` is the switch: the caller flips it.
     pub const Action = union(enum) { none, close, provider: usize, model: usize, effort: usize, mode: usize, option };
@@ -140,6 +152,7 @@ pub const AgentPicker = struct {
     search_buffer: ?*[64]u8 = null,
     models_val: []const Model = &.{},
     show_more: ?*bool = null,
+    list_val: List = .{},
     efforts_val: []const Effort = &.{},
     effort_caption: []const u8 = "",
     modes_val: []const Mode = &.{},
@@ -230,6 +243,16 @@ pub const AgentPicker = struct {
         var copy = self;
         copy.models_val = list;
         copy.show_more = show_more;
+        return copy;
+    }
+
+    /// The list holds something else than models: what the field and an empty
+    /// list say of it, and whether the caller does the searching.
+    ///
+    ///   ds.chat.agentPicker(@src()).listOf(.{ .search = "Search accounts…", .nothing = "No account matches", .searched = true })
+    pub fn listOf(self: AgentPicker, list: List) AgentPicker {
+        var copy = self;
+        copy.list_val = list;
         return copy;
     }
 
@@ -342,7 +365,8 @@ pub const AgentPicker = struct {
 
         var picked: ?usize = null;
         for (self.providers_val, 0..) |provider, index| {
-            if (drawProvider(provider, index, index == self.selected_provider)) picked = index;
+            const selected = index == self.selected_provider;
+            if (drawProvider(provider, index, selected, selected and self.title_val.len > 0)) picked = index;
         }
         return picked;
     }
@@ -403,12 +427,13 @@ pub const AgentPicker = struct {
         defer column.deinit();
 
         var keys: SearchKeys = .{};
-        if (self.search_buffer) |buffer| keys = drawSearch(buffer, popover_id);
-        const query = if (self.search_buffer) |buffer| std.mem.sliceTo(buffer, 0) else "";
+        if (self.search_buffer) |buffer| keys = drawSearch(buffer, self.list_val.search, popover_id);
+        const typed = if (self.search_buffer) |buffer| std.mem.sliceTo(buffer, 0) else "";
+        const query = if (self.list_val.searched) "" else typed;
         const show_more_on = if (self.show_more) |flag| flag.* else false;
 
-        var visible_buffer: [max_models]usize = undefined;
-        const visible = visible_buffer[0..visibleModels(self.models_val, query, show_more_on, &visible_buffer)];
+        const room: []usize = dvui.currentWindow().arena().alloc(usize, self.models_val.len) catch &.{};
+        const visible = room[0..visibleModels(self.models_val, query, show_more_on, room)];
         const more = moreAvailable(self.models_val, query, show_more_on);
 
         // The highlight, as a position in the visible rows.
@@ -450,7 +475,7 @@ pub const AgentPicker = struct {
             if (row.clicked) picked = model_index;
             if (row.pointed) highlight = position;
         }
-        if (visible.len == 0) drawNoMatch();
+        if (visible.len == 0) drawNoMatch(self.list_val.nothing);
         if (more and drawMoreRow()) {
             if (self.show_more) |flag| flag.* = true;
         }
@@ -701,7 +726,8 @@ fn ghostFill(button: *dvui.ButtonWidget, raised: bool) dvui.Color {
     return .transparent;
 }
 
-fn drawProvider(provider: AgentPicker.Provider, index: usize, selected: bool) bool {
+/// `named`: its name stands beside it already, so no tooltip says it.
+fn drawProvider(provider: AgentPicker.Provider, index: usize, selected: bool, named: bool) bool {
     const theme = tokens.current;
     const scale = ds.pixelScale();
     // A glyph is an icon's size; a letter needs a whole line of its text.
@@ -714,7 +740,7 @@ fn drawProvider(provider: AgentPicker.Provider, index: usize, selected: bool) bo
     var holder = dvui.box(@src(), .{}, .{ .id_extra = index, .margin = dvui.Rect.all(0), .padding = dvui.Rect.all(0) });
     defer holder.deinit();
     const clicked = drawProviderButton(provider, index, selected, square);
-    ds.tooltip(@src(), holder.data().rectScale().r).text(provider.name).draw();
+    if (!named) ds.tooltip(@src(), holder.data().rectScale().r).text(provider.name).draw();
     return clicked;
 }
 
@@ -805,7 +831,7 @@ fn drawModelRow(model: AgentPicker.Model, model_index: usize, highlighted: bool,
     return .{ .clicked = button.clicked(), .pointed = pointed };
 }
 
-fn drawNoMatch() void {
+fn drawNoMatch(words: []const u8) void {
     const theme = tokens.current;
     var row = dvui.box(@src(), .{}, bareOpts(.horizontal).override(.{
         .padding = ds.paddingXY(theme.space_sm, 0),
@@ -813,7 +839,7 @@ fn drawNoMatch() void {
         .max_size_content = .height(theme.chrome_control_height),
     }));
     defer row.deinit();
-    dvui.labelNoFmt(@src(), no_match_text, .{}, labelOpts(ds.font(theme.font_size_md), theme.text_muted));
+    dvui.labelNoFmt(@src(), words, .{}, labelOpts(ds.font(theme.font_size_md), theme.text_muted));
 }
 
 fn drawMoreRow() bool {
@@ -974,7 +1000,7 @@ const SearchKeys = struct { up: usize = 0, down: usize = 0, enter: bool = false,
 /// everything else (Left and Right too) is the entry's. It keeps the keyboard
 /// while the popover has it, so typing anywhere in the picker lands here, until
 /// Tab moves on to the picker's other controls.
-fn drawSearch(buffer: *[64]u8, popover_id: dvui.Id) SearchKeys {
+fn drawSearch(buffer: *[64]u8, placeholder: []const u8, popover_id: dvui.Id) SearchKeys {
     const theme = tokens.current;
     const scale = ds.pixelScale();
     const edge = ds.borderPx(theme.border_width, scale);
@@ -1002,7 +1028,7 @@ fn drawSearch(buffer: *[64]u8, popover_id: dvui.Id) SearchKeys {
     var entry: dvui.TextEntryWidget = undefined;
     entry.init(@src(), .{
         .text = .{ .buffer = buffer },
-        .placeholder = search_placeholder,
+        .placeholder = placeholder,
         .placeholder_color = theme.text_ghost,
         .focus_border = false,
     }, .{
