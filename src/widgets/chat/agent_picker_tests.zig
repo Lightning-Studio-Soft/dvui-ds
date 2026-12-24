@@ -182,11 +182,11 @@ test "tag tables: one name per row, up to each list's limit" {
     try std.testing.expectEqualStrings("agent-picker", widget.root_tag);
     try std.testing.expectEqualStrings("agent-picker.search", widget.search_tag);
     try std.testing.expectEqualStrings("agent-picker.more", widget.more_tag);
-    try std.testing.expectEqual(@as(usize, 8), widget.provider_tags.len);
+    try std.testing.expectEqual(@as(usize, 12), widget.provider_tags.len);
     try std.testing.expectEqual(@as(usize, 48), widget.model_tags.len);
     try std.testing.expectEqual(@as(usize, 8), widget.effort_tags.len);
     try std.testing.expectEqual(@as(usize, 4), widget.mode_tags.len);
-    try std.testing.expectEqualStrings("agent-picker.provider.0", widget.provider_tags[0]);
+    try std.testing.expectEqualStrings("agent-picker.provider.11", widget.provider_tags[11]);
     try std.testing.expectEqualStrings("agent-picker.model.47", widget.model_tags[47]);
     try std.testing.expectEqualStrings("agent-picker.effort.3", widget.effort_tags[3]);
     try std.testing.expectEqualStrings("agent-picker.mode.1", widget.mode_tags[1]);
