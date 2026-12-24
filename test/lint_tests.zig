@@ -652,7 +652,8 @@ fn lintHoveredAt(scale: f32, logical: dvui.Size, source_file: []const u8, frame:
 }
 
 test "the agent picker lints clean with the pointer on a rail button or a model row, tooltip shown" {
-    const hovered = [_][]const u8{ ds.chat.agentPickerProviderTags[0], ds.chat.agentPickerProviderTags[1], ds.chat.agentPickerModelTags[0] };
+    // The selected provider, the first, has no tooltip: the title beside it is its name.
+    const hovered = [_][]const u8{ ds.chat.agentPickerProviderTags[1], ds.chat.agentPickerModelTags[0] };
     for (hovered) |tag| {
         for ([_]f32{ 1.0, 1.25, 1.5, 1.75, 2.0 }) |scale| {
             const counts = try lintHoveredAt(scale, .{ .w = 600, .h = 440 }, "agent_picker.zig", PickerFixture.frame, tag);

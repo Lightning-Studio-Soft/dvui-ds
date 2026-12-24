@@ -53,6 +53,7 @@ test "agentPicker setters copy on set" {
         .notice("Applies after this turn.")
         .search(&search)
         .models(&sample, &show_more)
+        .listOf(.{ .search = "Search accounts…", .nothing = "No account matches", .searched = true })
         .efforts(&efforts, "gpt-5.5")
         .modes(&modes, "Edits stay local")
         .idExtra(4);
@@ -69,6 +70,12 @@ test "agentPicker setters copy on set" {
     try std.testing.expect(set.search_buffer.? == &search);
     try std.testing.expectEqual(sample.len, set.models_val.len);
     try std.testing.expect(set.show_more.? == &show_more);
+    try std.testing.expectEqualStrings(widget.search_placeholder, base.list_val.search);
+    try std.testing.expectEqualStrings(widget.no_match_text, base.list_val.nothing);
+    try std.testing.expect(!base.list_val.searched);
+    try std.testing.expectEqualStrings("Search accounts…", set.list_val.search);
+    try std.testing.expectEqualStrings("No account matches", set.list_val.nothing);
+    try std.testing.expect(set.list_val.searched);
     try std.testing.expectEqualStrings("gpt-5.5", set.effort_caption);
     try std.testing.expectEqual(@as(usize, 2), set.modes_val.len);
     try std.testing.expectEqualStrings("Edits stay local", set.footer_note);
