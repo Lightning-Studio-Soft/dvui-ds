@@ -14,8 +14,8 @@
             .hash = "sdl3-0.2.0-NmT1Q8OdJwDIwYTGF-2RnjWeKf4ZBTHpPUXxhhd11CL2",
         },
         .zwgpu = .{
-            .url = "git+https://github.com/Lightning-Studio-Soft/zwgpu.git#c64162458ca34efb4e76c93cc15e379dc6ae196d",
-            .hash = "zwgpu-0.2.0-eHtNMJZOAAD6vV0REG5L9AqCq0HYURmHZKJaa_0uTNgV",
+            .url = "git+https://github.com/Lightning-Studio-Soft/zwgpu.git#1ebdfa3a805399c499ca734c7083826a099b26c7",
+            .hash = "zwgpu-0.2.1-eHtNMAalAADrTwd_sEQ6WfzUJabPGnw3bqxFFuAChoIf",
         },
     },
 
